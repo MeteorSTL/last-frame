@@ -17,14 +17,17 @@ const statusLine = document.getElementById('status');
 const view = createRenderer(canvas);
 const audio = createAudio();
 const input = createInput(window);
-const flow = createApp({ audio });
+const flow = createApp({ audio, view });
 
 /** Draw whichever screen is up. */
 function drawScreen(t) {
   const { app } = flow;
   if (app.screen === SCREEN_TITLE) view.drawTitle(app.ui, t);
   else if (app.screen === SCREEN_SELECT) view.drawSelect(app.ui, t);
-  else if (app.screen === SCREEN_MATCH) view.drawMatch(app.match, flow.takeEvents(), t, app.ui);
+  else if (app.screen === SCREEN_MATCH) {
+    view.drawMatch(app.match, flow.takeEvents(), t, app.ui);
+    if (app.paused) view.drawPause(app.ui, t);
+  }
   else if (app.screen === SCREEN_RESULT) view.drawResult(app.match, app.ui, t);
 }
 
@@ -65,14 +68,14 @@ function listen() {
     if (!event.repeat) flow.onSystemKey(event.code);
   });
   canvas.addEventListener('pointermove', (event) => {
-    const point = view.toLogical(event.clientX, event.clientY);
+    const point = view.clientToLogical(event.clientX, event.clientY);
     flow.onPointerMove(point.x, point.y);
-    canvas.style.cursor = flow.app.ui.hover ? 'pointer' : 'default';
+    canvas.style.cursor = flow.app.ui.hover >= 0 ? 'pointer' : 'default';
   });
   canvas.addEventListener('pointerdown', (event) => {
     audio.unlock();
     canvas.focus();
-    const point = view.toLogical(event.clientX, event.clientY);
+    const point = view.clientToLogical(event.clientX, event.clientY);
     flow.onClick(point.x, point.y);
   });
   // A lost focus drops every held key so no fighter keeps walking; the match pauses itself.

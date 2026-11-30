@@ -98,6 +98,8 @@ export const SCENES = {
   },
   select(flow) {
     flow.app.ui.picks = [0, 1];
+    flow.app.ui.p1 = FIGHTERS[0].id;
+    flow.app.ui.p2 = FIGHTERS[1].id;
     flow.app.ui.ready = [true, false];
     flow.show(SCREEN_SELECT);
   },

@@ -8,7 +8,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launchBrowser, sleep } from './browser.mjs';
 
-const url = process.argv[2] ?? 'http://127.0.0.1:8080/index.html';
+const url = process.argv[2] ?? 'http://127.0.0.1:8765/index.html';
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push(ok);
@@ -37,10 +37,10 @@ try {
   let s = await state();
   check('title screen shows', s.screen === 'title', s.screen);
   await snap('1-title');
-  await page.tap('Enter');
+  await page.click(640, 393);
   s = await waitFor((x) => x.screen === 'select', 2000);
-  check('Enter opens fighter select', s.screen === 'select');
-  await page.tap('KeyD');
+  check('clicking FIGHTER SELECT opens fighter select', s.screen === 'select');
+  await snap('1b-select');
   await page.tap('KeyF');
   await page.tap('KeyK');
   s = await waitFor((x) => x.screen === 'match', 3000);
@@ -100,11 +100,15 @@ try {
 
   // P1 presses until the round ends; P2 stands still.
   const round = s.round;
-  for (let i = 0; i < 80; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     s = await state();
     if (s.phase !== 'fight') break;
-    if (Math.abs(s.f[0].x - s.f[1].x) > 95) await page.keyDown('KeyD');
-    else await page.keyUp('KeyD');
+    if (Math.abs(s.f[0].x - s.f[1].x) > 95) {
+      await page.keyDown('KeyD');
+      await sleep(120);
+      continue;
+    }
+    await page.keyUp('KeyD');
     await page.tap(i % 3 === 2 ? 'KeyG' : 'KeyF', 40);
     await sleep(180);
   }
@@ -121,17 +125,22 @@ try {
 
   // Let P2 win the next round.
   s = await waitFor((x) => x.phase === 'fight', 6000);
-  for (let i = 0; i < 120; i += 1) {
+  for (let i = 0; i < 400; i += 1) {
     s = await state();
     if (s.screen !== 'match' || s.phase === 'matchEnd') break;
     if (s.phase !== 'fight') { await sleep(150); continue; }
-    if (Math.abs(s.f[0].x - s.f[1].x) > 95) await page.keyDown('ArrowLeft');
-    else await page.keyUp('ArrowLeft');
+    if (Math.abs(s.f[0].x - s.f[1].x) > 95) {
+      await page.keyDown('ArrowLeft');
+      await sleep(120);
+      continue;
+    }
+    await page.keyUp('ArrowLeft');
     await page.tap(i % 3 === 2 ? 'KeyL' : 'KeyK', 40);
     await sleep(180);
   }
   await page.keyUp('ArrowLeft');
   s = await state();
+  console.log('      after P2 loop:', JSON.stringify(s));
   check('P2 can win a round', s.wins && s.wins[1] >= 1, `wins ${s.wins}`);
   s = await waitFor((x) => x.screen === 'result' || x.phase === 'matchEnd', 30000);
   s = await waitFor((x) => x.screen === 'result', 6000);
