@@ -31,16 +31,24 @@ function free(fighter) {
  */
 function pilot({ range = 90, button = 'light', guard = false, lateGuard = false, idle = false } = {}) {
   let cooldown = 0;
+  let guarding = false;
   return (match, me) => {
     const self = match.fighters[me];
     const other = match.fighters[1 - me];
     const toward = other.x > self.x ? 'right' : 'left';
     const away = toward === 'right' ? 'left' : 'right';
-    if (idle || match.phase !== 'fight') return keys();
-    if (lateGuard && other.move && other.move.phase === 'startup') {
+    if (match.phase !== 'fight') return keys();
+    if (lateGuard && other.move) {
+      // Guard only in the last few frames of the other's wind-up, and keep it up through the swing.
       const left = other.move.def.startup - other.move.frame;
-      if (left <= 3) return keys({ down: true }, { down: true });
+      if ((other.move.phase === 'startup' && left <= 3) || (guarding && other.move.phase === 'active')) {
+        const fresh = !guarding;
+        guarding = true;
+        return keys({ down: true }, { down: fresh });
+      }
     }
+    guarding = false;
+    if (idle) return keys();
     if (guard) return keys({ down: true });
     cooldown -= 1;
     const distance = gap(match);
@@ -74,7 +82,17 @@ function hold(match, frames) {
 
 const ids = () => FIGHTERS.map((f) => f.id);
 
-const SCENES = {
+/** A three-round match: P1 wins round one with jabs, P2 wins rounds two and three with heavies. */
+function playMatchToEnd(framesAfterEnd) {
+  const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 3 });
+  const p1 = [pilot({ range: 80, button: 'light' }), pilot({ range: 80, button: 'light' })];
+  const p2 = [pilot({ idle: true }), pilot({ range: 150, button: 'heavy' })];
+  playUntil(match, p1, (m) => m.wins[0] === 1);
+  playUntil(match, p2, (m) => m.phase === 'matchEnd' && m.phaseFrame >= framesAfterEnd);
+  return match;
+}
+
+export const SCENES = {
   title(flow) {
     flow.show(SCREEN_TITLE);
   },
@@ -83,43 +101,41 @@ const SCENES = {
     flow.app.ui.ready = [true, false];
     flow.show(SCREEN_SELECT);
   },
-  /** Cover: mid-match, the long heavy attack connecting from range while health is already down. */
+  /** Cover: mid-round, both hurt, the long heavy connecting from well outside the jab's reach. */
   heavy(flow) {
     const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 7 });
-    playUntil(match, [pilot({ range: 80, button: 'light' }), pilot({ range: 85, button: 'light' })],
-      (m) => m.fighters[0].hp < m.fighters[0].maxHp * 0.75 && m.fighters[1].hp < m.fighters[1].maxHp * 0.8);
-    const events = playUntil(match, [pilot({ range: 70, button: 'light' }), pilot({ range: 150, button: 'heavy' })],
-      (m, ev) => ev.some((e) => e.type === 'hit' && e.player === 1 && e.move !== 'light'));
+    const hurt = (m, p, share) => m.fighters[p].hp <= m.fighters[p].maxHp * share;
+    playUntil(match, [pilot({ idle: true }), pilot({ range: 85, button: 'light' })], (m) => hurt(m, 0, 0.8));
+    playUntil(match, [pilot({ range: 80, button: 'light' }), pilot({ idle: true })], (m) => hurt(m, 1, 0.7));
+    // P1's jab swings short of P2, who answers with the heavy from outside its reach.
+    const events = playUntil(match, [pilot({ range: 150, button: 'light' }), pilot({ range: 150, button: 'heavy' })],
+      (m, ev) => ev.some((e) => e.type === 'hit' && e.attacker === 1 && e.move === 'heavy'));
     flow.adopt(SCREEN_MATCH, match, [...events, ...hold(match, 2)]);
   },
   /** The signature move: a guard pressed in the last frames before a heavy lands. */
   parry(flow) {
     const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 11 });
-    const events = playUntil(match, [pilot({ range: 140, button: 'heavy' }), pilot({ range: 140, lateGuard: true, idle: false, button: 'light' })],
+    playUntil(match, [pilot({ idle: true }), pilot({ range: 85, button: 'light' })], (m) => m.fighters[0].hp <= 82);
+    const events = playUntil(match, [pilot({ range: 140, button: 'heavy' }), pilot({ idle: true, lateGuard: true })],
       (m, ev) => ev.some((e) => e.type === 'parry'));
     flow.adopt(SCREEN_MATCH, match, [...events, ...hold(match, 3)]);
   },
-  /** Special move on screen. */
+  /** Special move on screen, its meter earned by landing hits first. */
   special(flow) {
     const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 5 });
-    match.fighters.forEach((f) => { f.meter = f.maxMeter; });
-    const events = playUntil(match, [pilot({ range: 200, button: 'special' }), pilot({ range: 90, button: 'light' })],
+    const cost = FIGHTERS[0].moves.special.cost;
+    playUntil(match, [pilot({ range: 80, button: 'light' }), pilot({ idle: true })], (m) => m.fighters[0].meter >= cost);
+    const events = playUntil(match, [pilot({ range: 105, button: 'special' }), pilot({ idle: true })],
       (m, ev) => ev.some((e) => e.type === 'hit' && e.move === 'special'));
     flow.adopt(SCREEN_MATCH, match, [...events, ...hold(match, 2)]);
   },
-  /** The deciding KO of the match, before the result screen. */
+  /** The deciding KO of round three: P1 takes round one, P2 takes the next two. */
   ko(flow) {
-    const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 3 });
-    const events = playUntil(match, [pilot({ range: 85, button: 'light' }), pilot({ range: 150, button: 'heavy' })],
-      (m) => m.phase === 'matchEnd' && m.phaseFrame >= 40);
-    flow.adopt(SCREEN_MATCH, match, events);
+    flow.adopt(SCREEN_MATCH, playMatchToEnd(40), []);
   },
   /** The result screen with the winner. */
   result(flow) {
-    const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 3 });
-    playUntil(match, [pilot({ range: 85, button: 'light' }), pilot({ range: 150, button: 'heavy' })],
-      (m) => m.phase === 'matchEnd' && m.phaseFrame > 150);
-    flow.adopt(SCREEN_RESULT, match, []);
+    flow.adopt(SCREEN_RESULT, playMatchToEnd(160), []);
   },
 };
 

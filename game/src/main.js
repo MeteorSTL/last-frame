@@ -82,6 +82,9 @@ function listen() {
   });
 }
 
+// Read-only handle for play-test tools: the screen, the match state and its events.
+window.lastFrame = flow.app;
+
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot) {
   // Screenshot scenes: play the real rules forward with scripted inputs, then hold the frame.
