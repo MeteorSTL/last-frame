@@ -30,7 +30,9 @@ export function setState(fighter, state) {
 
 export function captureInput(fighter, input) {
   const action = ACTION_PRIORITY.find((key) => input?.pressed?.[key]);
-  if (action) {
+  // Meter earned later in this step must not activate an earlier special press.
+  const hasMeter = action !== 'special' || fighter.meter >= fighter._def.moves.special.cost;
+  if (action && hasMeter) {
     fighter._action = action;
     fighter._actionTime = BUFFER_FRAMES;
   }

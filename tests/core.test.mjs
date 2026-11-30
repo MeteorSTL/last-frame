@@ -44,9 +44,12 @@ function setGap(match, gap) {
   match.fighters[1].x = 500 + gap;
 }
 
+function inputFor(index, actions) {
+  return index === 0 ? frame(actions) : frame(undefined, actions);
+}
+
 function attack(match, index, action) {
-  const input = index === 0 ? frame({ pressed: [action] }) : frame(undefined, { pressed: [action] });
-  return stepMatch(match, input);
+  return stepMatch(match, inputFor(index, { pressed: [action] }));
 }
 
 test('keyboard independently samples both players, rejects repeats, and handles aliases', () => {
@@ -161,18 +164,150 @@ test('a fresh guard parries ages zero through five and an older guard takes chip
   }
 });
 
-test('specials require meter, spend it on start and have distinct behavior', () => {
+test('both heavies leave enough recovery for an in-range light punish after blockstun', () => {
+  for (const attacker of [0, 1]) {
+    const defender = 1 - attacker;
+    const match = startFight();
+    setGap(match, 90);
+    const [source, guarder] = [match.fighters[attacker], match.fighters[defender]];
+    const heavy = FIGHTERS[attacker].moves.heavy;
+    const light = FIGHTERS[defender].moves.light;
+    const heldGuard = inputFor(defender, { held: ['down'] });
+    stepMatch(match, inputFor(defender, { held: ['down'], pressed: ['down'] }));
+    advance(match, 8, heldGuard);
+
+    const swing = inputFor(defender, { held: ['down'] });
+    swing[attacker] = player({ pressed: ['heavy'] });
+    stepMatch(match, swing);
+    const [block] = advance(match, heavy.startup, heldGuard);
+    assert.equal(block.type, 'block');
+    assert.equal(guarder.state, 'blockstun');
+    assert.equal(guarder.hp, guarder.maxHp - heavy.chip);
+
+    advance(match, match.hitstop + heavy.blockstun - 1, heldGuard);
+    assert.equal(guarder.state, 'blockstun');
+    const [counterattack] = attack(match, defender, 'light');
+    assert.deepEqual(counterattack, { type: 'move', player: defender, move: 'light' });
+    advance(match, light.startup - 1);
+    assert.equal(source.move?.phase, 'recovery');
+    const [hit] = stepMatch(match);
+    assert.equal(hit.type, 'hit');
+    assert.equal(hit.attacker, defender);
+    assert.equal(hit.move, 'light');
+    assert.equal(source.hp, source.maxHp - light.damage);
+    assert.equal(source.state, 'hitstun');
+    assert.equal(source.move, null);
+  }
+});
+
+test('holding one guard press through successive attacks never renews the parry', () => {
   const match = startFight();
-  const [a, b] = match.fighters;
-  assert.deepEqual(attack(match, 0, 'special'), []);
-  a.meter = b.meter = 45;
-  assert.equal(attack(match, 0, 'special')[0].move, 'special');
-  assert.equal(attack(match, 1, 'special')[0].move, 'special');
-  assert.equal(a.meter + b.meter, 0);
-  advance(match, 12);
-  assert.ok(a.x > 420);
-  assert.equal(b.x, 860);
-  assert.ok(b.move.def.reach > a.move.def.reach);
+  setGap(match, 74);
+  const [attacker, defender] = match.fighters;
+  const heldGuard = inputFor(1, { held: ['down'] });
+  stepMatch(match, inputFor(1, { held: ['down'], pressed: ['down'] }));
+  advance(match, 30, heldGuard);
+
+  for (let count = 1; count <= 2; count++) {
+    stepMatch(match, frame({ pressed: ['heavy'] }, { held: ['down'] }));
+    const contacts = until(match, () => !attacker.move, heldGuard);
+    assert.deepEqual(contacts.map(({ type }) => type), ['block']);
+    assert.equal(defender.hp, defender.maxHp - count * FIGHTERS[0].moves.heavy.chip);
+    assert.equal(defender.state, 'block');
+  }
+});
+
+test('both fighters can punish a parried heavy before the attacker can guard', () => {
+  for (const attacker of [0, 1]) {
+    const defender = 1 - attacker;
+    const match = startFight();
+    setGap(match, 90);
+    const [source, guarder] = [match.fighters[attacker], match.fighters[defender]];
+    attack(match, attacker, 'heavy');
+    advance(match, FIGHTERS[attacker].moves.heavy.startup - 1);
+    const [parry] = stepMatch(match, inputFor(defender, { held: ['down'], pressed: ['down'] }));
+    assert.equal(parry.type, 'parry');
+    assert.equal(guarder.hp, guarder.maxHp);
+    assert.equal(source.state, 'hitstun');
+
+    const guardAttempt = inputFor(attacker, { held: ['down'], pressed: ['down'] });
+    guardAttempt[defender] = player({ pressed: ['heavy'] });
+    assert.deepEqual(stepMatch(match, guardAttempt), []);
+    const heldGuard = inputFor(attacker, { held: ['down'] });
+    advance(match, match.hitstop, heldGuard);
+    const [counterattack] = stepMatch(match, heldGuard);
+    assert.deepEqual(counterattack, { type: 'move', player: defender, move: 'heavy' });
+
+    const heavy = FIGHTERS[defender].moves.heavy;
+    advance(match, heavy.startup - 1, heldGuard);
+    assert.equal(source.state, 'hitstun');
+    const [hit] = stepMatch(match, heldGuard);
+    assert.equal(hit.type, 'hit');
+    assert.equal(hit.attacker, defender);
+    assert.equal(source.hp, source.maxHp - heavy.damage);
+  }
+});
+
+test('neither fighter starts or spends meter on a special below its cost', () => {
+  for (const index of [0, 1]) {
+    const match = startFight();
+    const fighter = match.fighters[index];
+    const meter = FIGHTERS[index].moves.special.cost - 1;
+    fighter.meter = meter;
+    assert.deepEqual(attack(match, index, 'special'), []);
+    assert.deepEqual(advance(match, 50, inputFor(index, { held: ['special'] })), []);
+    assert.equal(fighter.move, null);
+    assert.equal(fighter.state, 'idle');
+    assert.equal(fighter.meter, meter);
+    assert.ok(match.fighters.every(({ hp, maxHp }) => hp === maxHp));
+  }
+});
+
+test('a special pressed before earning enough meter is discarded during parry', () => {
+  const match = startFight();
+  setGap(match, 90);
+  const [attacker, defender] = match.fighters;
+  const special = FIGHTERS[1].moves.special;
+  defender.meter = special.cost - 1;
+  attack(match, 0, 'heavy');
+  advance(match, FIGHTERS[0].moves.heavy.startup - 1);
+
+  const [parry] = stepMatch(match, inputFor(1, { held: ['down'], pressed: ['down', 'special'] }));
+  assert.equal(parry.type, 'parry');
+  const earnedMeter = defender.meter;
+  assert.ok(earnedMeter >= special.cost);
+
+  assert.deepEqual(advance(match, match.hitstop + 1), []);
+  assert.equal(defender.move, null);
+  assert.equal(defender.meter, earnedMeter);
+
+  const [move] = attack(match, 1, 'special');
+  assert.deepEqual(move, { type: 'move', player: 1, move: 'special' });
+  assert.equal(defender.meter, earnedMeter - special.cost);
+  assert.equal(attacker.state, 'hitstun');
+});
+
+test('at 220 pixels Kestrel lunges to hit and Anvil hits without moving', () => {
+  for (const index of [0, 1]) {
+    const match = startFight();
+    setGap(match, 220);
+    const [attacker, defender] = [match.fighters[index], match.fighters[1 - index]];
+    const special = FIGHTERS[index].moves.special;
+    const startX = attacker.x;
+    attacker.meter = special.cost;
+    const [move] = attack(match, index, 'special');
+    assert.deepEqual(move, { type: 'move', player: index, move: 'special' });
+    assert.equal(attacker.meter, 0);
+
+    const [hit] = until(match, () => match.hitstop > 0);
+    assert.equal(hit.type, 'hit');
+    assert.equal(hit.attacker, index);
+    assert.equal(hit.move, 'special');
+    assert.equal(defender.hp, defender.maxHp - special.damage);
+    assert.equal(defender.state, 'knockdown');
+    if (index === 0) assert.ok(attacker.x - startX >= 76);
+    else assert.equal(attacker.x, startX);
+  }
 });
 
 test('simultaneous movement respects body collision and both stage boundaries', () => {

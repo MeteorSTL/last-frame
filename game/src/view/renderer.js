@@ -64,7 +64,7 @@ export function createRenderer(canvas) {
     viewport.offsetY = (cssH - STAGE_HEIGHT * scale) * 0.5;
   }
 
-  function beginLogicalFrame() {
+  function beginLogicalFrame(clear = true) {
     // Keep canvas synced even if layout changed without firing window resize
     const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
     if (
@@ -77,8 +77,10 @@ export function createRenderer(canvas) {
     }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#05070d';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (clear) {
+      ctx.fillStyle = '#05070d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     const s = viewport.scale * viewport.dpr;
     const ox = viewport.offsetX * viewport.dpr;
@@ -161,10 +163,6 @@ export function createRenderer(canvas) {
     effects.drawScreenOverlay(ctx, match, t);
     drawHud(ctx, match, t, hudState, { muted: viewport.muted });
 
-    if (ui && ui.paused) {
-      drawPauseOverlay(ctx, ui, t);
-    }
-
     endLogicalFrame();
   }
 
@@ -175,7 +173,8 @@ export function createRenderer(canvas) {
   }
 
   function drawPause(ui = null, t = 0) {
-    beginLogicalFrame();
+    // Overlay onto the already-drawn match canvas without wiping the battle behind it
+    beginLogicalFrame(false);
     drawPauseOverlay(ctx, ui, t);
     endLogicalFrame();
   }

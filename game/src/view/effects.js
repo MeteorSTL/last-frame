@@ -85,32 +85,38 @@ export function createEffectSystem() {
       const defender = fighters[defenderIdx];
       const profile = getFighterProfile(attacker, attackerIdx);
 
-      const cx = Number.isFinite(ev.x) ? ev.x : defender ? defender.x : STAGE_WIDTH * 0.5;
-      const cy = Number.isFinite(ev.y) ? ev.y : defender ? defender.y - 95 : GROUND_Y - 95;
+      const baseX = Number.isFinite(ev.x) ? ev.x : defender ? defender.x : STAGE_WIDTH * 0.5;
+      const baseY = Number.isFinite(ev.y) ? ev.y : defender ? defender.y - 95 : GROUND_Y - 95;
       const dmg = ev.damage || 10;
       const heavy = dmg >= 14 || String(ev.move || '').toLowerCase().includes('heavy') || String(ev.move || '').toLowerCase().includes('special');
 
-      spawnHitSparks(cx, cy, profile.accent, heavy ? 22 : 13, heavy ? 1.35 : 0.95);
+      // Bias hit spark slightly past the impact edge along blow direction so both silhouettes remain clear
+      const blowDir = attacker && defender ? (defender.x >= attacker.x ? 1 : -1) : attacker ? attacker.facing || 1 : 1;
+      const cx = baseX + blowDir * (heavy ? 24 : 14);
+      const cy = baseY - (heavy ? 12 : 6);
+
+      spawnHitSparks(cx, cy, profile.accent, heavy ? 18 : 11, heavy ? 1.25 : 0.9, blowDir);
       state.bursts.push({
         x: cx,
         y: cy,
-        radius: heavy ? 64 : 42,
+        radius: heavy ? 40 : 28,
         color: profile.accent,
         core: '#ffffff',
-        life: heavy ? 12 : 8,
-        maxLife: heavy ? 12 : 8,
-        spikes: heavy ? 10 : 7,
+        life: heavy ? 11 : 8,
+        maxLife: heavy ? 11 : 8,
+        spikes: heavy ? 9 : 7,
         rot: (match.frame || 1) * 0.37,
+        alphaScale: 0.86,
       });
       state.rings.push({
         x: cx,
         y: cy,
         r: 14,
-        maxR: heavy ? 118 : 74,
+        maxR: heavy ? 102 : 66,
         color: heavy ? STAGE_COLORS.gold : profile.accent,
-        life: heavy ? 14 : 10,
-        maxLife: heavy ? 14 : 10,
-        width: heavy ? 6 : 3.5,
+        life: heavy ? 13 : 9,
+        maxLife: heavy ? 13 : 9,
+        width: heavy ? 4.5 : 3,
       });
 
       state.hitFlash[defenderIdx] = 8;
@@ -174,19 +180,20 @@ export function createEffectSystem() {
       state.flashColor = STAGE_COLORS.parryGold;
       state.shakeMag = Math.max(state.shakeMag, 14);
 
-      spawnHitSparks(cx, cy, STAGE_COLORS.parryGold, 30, 1.5);
-      spawnHitSparks(cx, cy, '#ffffff', 16, 1.15);
+      spawnHitSparks(cx, cy, STAGE_COLORS.parryGold, 24, 1.35);
+      spawnHitSparks(cx, cy, '#ffffff', 12, 1.05);
 
       state.bursts.push({
         x: cx,
         y: cy,
-        radius: 108,
+        radius: 66,
         color: STAGE_COLORS.parryGold,
         core: '#ffffff',
-        life: 22,
-        maxLife: 22,
-        spikes: 12,
+        life: 20,
+        maxLife: 20,
+        spikes: 10,
         rot: 0.25,
+        alphaScale: 0.84,
       });
       state.rings.push({
         x: cx,
@@ -248,11 +255,13 @@ export function createEffectSystem() {
     }
   }
 
-  function spawnHitSparks(x, y, color, count, speedScale) {
+  function spawnHitSparks(x, y, color, count, speedScale, biasDir = 0) {
     for (let i = 0; i < count; i++) {
-      // Deterministic pseudo-angle spread so screenshots look crisp and balanced
-      const a = (i / count) * Math.PI * 2 + (i % 3) * 0.19;
-      const spd = (4.5 + ((i * 37) % 10)) * speedScale;
+      // Deterministic pseudo-angle spread; fan sparks outward along blowDir when given
+      const a = biasDir
+        ? (biasDir > 0 ? 0 : Math.PI) + (((i / Math.max(1, count - 1)) - 0.5) * Math.PI * 1.35) + (i % 3) * 0.08
+        : (i / count) * Math.PI * 2 + (i % 3) * 0.19;
+      const spd = (5.2 + ((i * 37) % 10)) * speedScale;
       state.sparks.push({
         x,
         y,
@@ -376,7 +385,8 @@ export function createEffectSystem() {
     // Graphic cel-shaded impact starbursts
     for (const b of state.bursts) {
       const ratio = clamp(b.life / b.maxLife, 0, 1);
-      drawStarburst(ctx, b.x, b.y, b.radius * (0.72 + ratio * 0.42), b.spikes, b.rot, b.color, b.core, ratio);
+      const scaleAlpha = b.alphaScale ?? 1;
+      drawStarburst(ctx, b.x, b.y, b.radius * (0.72 + ratio * 0.36), b.spikes, b.rot, b.color, b.core, ratio * scaleAlpha);
     }
 
     // High-velocity directional spark needles

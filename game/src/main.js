@@ -24,10 +24,7 @@ function drawScreen(t) {
   const { app } = flow;
   if (app.screen === SCREEN_TITLE) view.drawTitle(app.ui, t);
   else if (app.screen === SCREEN_SELECT) view.drawSelect(app.ui, t);
-  else if (app.screen === SCREEN_MATCH) {
-    view.drawMatch(app.match, flow.takeEvents(), t, app.ui);
-    if (app.paused) view.drawPause(app.ui, t);
-  }
+  else if (app.screen === SCREEN_MATCH) view.drawMatch(app.match, flow.takeEvents(), t, app.ui); // draws the pause menu when ui.paused
   else if (app.screen === SCREEN_RESULT) view.drawResult(app.match, app.ui, t);
 }
 

@@ -164,12 +164,12 @@ function drawSkyline(ctx, t) {
     ctx.stroke();
   }
 
-  // Faint cinema reel stencil on the back studio barrier
+  // Faint cinema reel stencil placed cleanly in the upper projection beam zone (never behind fighters)
   ctx.save();
-  ctx.font = `700 13px ${FONT_MONO}`;
-  ctx.fillStyle = 'rgba(170, 190, 224, 0.22)';
+  ctx.font = `700 11px ${FONT_MONO}`;
+  ctx.fillStyle = 'rgba(170, 192, 226, 0.14)';
   ctx.textAlign = 'center';
-  ctx.fillText('STAGE 09  //  LAST FRAME PROJECTION DECK  //  24 FPS', STAGE_WIDTH * 0.5, wallY + 28);
+  ctx.fillText('STAGE 09  //  LAST FRAME PROJECTION DECK  //  24 FPS', STAGE_WIDTH * 0.5, 118);
   ctx.restore();
 }
 

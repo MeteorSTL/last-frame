@@ -156,8 +156,12 @@ function drawAfterimages(ctx, x, y, facing, profile, moveKind, t) {
 function drawKestrelBody(ctx, p) {
   const { profile, state, stateFrame, move, moveKind, reachPx, t, hitFlash, isParryHero } = p;
 
-  if (state === 'ko' || state === 'knockdown') {
-    drawSprawledFighter(ctx, profile, state === 'ko', t);
+  if (state === 'ko') {
+    drawSprawledFighter(ctx, profile, true, t);
+    return;
+  }
+  if (state === 'knockdown') {
+    drawKnockdownFighter(ctx, profile, stateFrame, hitFlash, t);
     return;
   }
 
@@ -527,8 +531,12 @@ function drawKestrelSlashArc(ctx, sx, sy, reachPx, moveKind, profile) {
 function drawAnvilBody(ctx, p) {
   const { profile, state, stateFrame, move, moveKind, reachPx, t, hitFlash, isParryHero } = p;
 
-  if (state === 'ko' || state === 'knockdown') {
-    drawSprawledFighter(ctx, profile, state === 'ko', t);
+  if (state === 'ko') {
+    drawSprawledFighter(ctx, profile, true, t);
+    return;
+  }
+  if (state === 'knockdown') {
+    drawKnockdownFighter(ctx, profile, stateFrame, hitFlash, t);
     return;
   }
 
@@ -1103,6 +1111,78 @@ function drawParryShield(ctx, profile, t) {
   ctx.beginPath();
   ctx.arc(4, 0, 26, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawKnockdownFighter(ctx, profile, stateFrame, hitFlash, t) {
+  // Dynamic reeling knockback pose (distinct from flat KO) so launched fighters read clearly even near the attacker
+  const isAnvil = profile.id === 'anvil';
+  const settle = clamp((stateFrame || 0) / 14, 0, 1);
+  const offsetX = lerp(-42, -26, settle);
+  const offsetY = lerp(-56, -24, settle);
+  const tilt = lerp(-0.88, -1.24, settle);
+  const outline = hitFlash ? '#fff2e0' : STAGE_COLORS.ink;
+
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+
+  // Subtle knockback speed streaks behind the launched fighter
+  ctx.strokeStyle = profile.accentBright;
+  ctx.globalAlpha = 0.5 * (1 - settle * 0.5);
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 3; i++) {
+    const sy = -22 + i * 18;
+    ctx.beginPath();
+    ctx.moveTo(22, sy);
+    ctx.lineTo(54 + i * 8, sy - 6);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.rotate(tilt);
+
+  // Bent reeling legs
+  const legW = isAnvil ? 18 : 13;
+  drawLimbSegment(ctx, -4, 18, 22, 48, legW, profile.body, outline);
+  drawLimbSegment(ctx, 22, 48, 8, 74, legW - 2, profile.accent, outline);
+  drawLimbSegment(ctx, -10, 14, -22, 54, legW - 2, profile.bodyShade, outline);
+
+  // Torso with bright accent armor/chest so silhouette separates from attacker and floor
+  ctx.fillStyle = profile.body;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 3.5;
+  const tw = isAnvil ? 56 : 40;
+  const th = isAnvil ? 62 : 52;
+  drawRoundedRect(ctx, -tw * 0.5, -th + 16, tw, th, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Bright chest plate / accent band
+  ctx.fillStyle = profile.accent;
+  ctx.fillRect(-tw * 0.36, -th + 24, tw * 0.72, isAnvil ? 26 : 18);
+  ctx.strokeRect(-tw * 0.36, -th + 24, tw * 0.72, isAnvil ? 26 : 18);
+
+  if (isAnvil) {
+    // Prominent vermilion/gold shoulder pauldron
+    ctx.fillStyle = profile.trim;
+    ctx.fillRect(-tw * 0.45, -th + 14, 24, 14);
+    ctx.strokeRect(-tw * 0.45, -th + 14, 24, 14);
+  }
+
+  // Flailing arms
+  drawLimbSegment(ctx, 10, -th + 28, 38, -th + 6, isAnvil ? 14 : 10, profile.accent, outline);
+  drawLimbSegment(ctx, -14, -th + 28, -38, -th + 10, isAnvil ? 13 : 9, profile.bodyShade, outline);
+
+  // Head + bright visor
+  ctx.fillStyle = isAnvil ? profile.body : profile.trim;
+  ctx.beginPath();
+  ctx.arc(0, -th - 2, isAnvil ? 17 : 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = isAnvil ? '#ffe066' : profile.accent;
+  ctx.fillRect(2, -th - 7, 15, 6);
+
   ctx.restore();
 }
 

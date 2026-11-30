@@ -231,8 +231,8 @@ export function drawSelectScreen(ctx, ui, t) {
   const p1Profile = getFighterProfile(pick0, 0);
   const p2Profile = getFighterProfile(pick1, 1);
 
-  drawFighterCard(ctx, 76, 146, 510, 424, 'PLAYER 1', p1Profile, 1, t, ready0, 'A / D SWITCH  •  F LOCK  •  G UNLOCK');
-  drawFighterCard(ctx, STAGE_WIDTH - 586, 146, 510, 424, 'PLAYER 2', p2Profile, -1, t, ready1, '← / → SWITCH  •  K LOCK  •  L UNLOCK');
+  drawFighterCard(ctx, 76, 146, 510, 424, 'PLAYER 1', p1Profile, 1, t, ready0, 'A / D SWITCH  •  F LOCK  •  G UNLOCK', pick0);
+  drawFighterCard(ctx, STAGE_WIDTH - 586, 146, 510, 424, 'PLAYER 2', p2Profile, -1, t, ready1, '← / → SWITCH  •  K LOCK  •  L UNLOCK', pick1);
 
   // Center VS Emblem
   ctx.save();
@@ -273,7 +273,7 @@ export function drawSelectScreen(ctx, ui, t) {
   });
 }
 
-function drawFighterCard(ctx, x, y, w, h, tag, profile, facing, t, isReady = false, hintText = '') {
+function drawFighterCard(ctx, x, y, w, h, tag, profile, facing, t, isReady = false, hintText = '', fighterData = null) {
   ctx.save();
   drawRoundedRect(ctx, x, y, w, h, 10);
   ctx.fillStyle = 'rgba(13, 18, 32, 0.92)';
@@ -372,10 +372,21 @@ function drawFighterCard(ctx, x, y, w, h, tag, profile, facing, t, isReady = fal
   ctx.fillStyle = STAGE_COLORS.gold;
   ctx.fillText('SIGNATURE MOVES', x + 36, y + 252);
 
+  const mData = fighterData && fighterData.moves ? fighterData.moves : null;
+  const lightDesc = mData && mData.light
+    ? `${mData.light.startup}f startup • ${mData.light.reach}px reach`
+    : 'Fast • Short reach';
+  const heavyDesc = mData && mData.heavy
+    ? `${mData.heavy.startup}f startup • ${mData.heavy.reach}px reach`
+    : 'Heavy • Long reach';
+  const specialDesc = mData && mData.special
+    ? `${mData.special.startup}f • ${mData.special.cost || 45} meter • ${mData.special.lunge ? 'Dash lunge' : `${mData.special.reach}px`}`
+    : 'Uses Meter';
+
   const moves = [
-    ['LIGHT', profile.moves.light, 'Fast 5f • Short'],
-    ['HEAVY', profile.moves.heavy, 'Slow 14f • Long'],
-    ['SPECIAL', profile.moves.special, 'Uses Meter'],
+    ['LIGHT', profile.moves.light, lightDesc],
+    ['HEAVY', profile.moves.heavy, heavyDesc],
+    ['SPECIAL', profile.moves.special, specialDesc],
   ];
   let my = y + 282;
   for (const [slot, name, desc] of moves) {
