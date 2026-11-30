@@ -58,6 +58,7 @@ export const FIGHTER_PROFILES = {
       heavy: 'CRESCENT SWEEP',
       special: 'FLASH SPLICE',
       throw: 'SPLICE THROW',
+      air: 'DIVE CUT',
     },
   },
   anvil: {
@@ -83,6 +84,7 @@ export const FIGHTER_PROFILES = {
       heavy: 'CHAIN BREAKER',
       special: 'FORGE SLAM',
       throw: 'PRESS SLAM',
+      air: 'METEOR DROP',
     },
   },
 };
@@ -122,6 +124,9 @@ export function classifyMoveKind(move) {
     .join(' ')
     .toLowerCase();
 
+  if (raw.includes('air') || raw.includes('jump')) {
+    return 'air';
+  }
   if (raw.includes('throw') || raw.includes('grab')) {
     return 'throw';
   }

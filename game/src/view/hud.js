@@ -430,13 +430,23 @@ function drawPhaseBanner(ctx, match, p0, p1, t, hudState) {
   ctx.save();
   const cy = 248;
 
-  // Sleek cinema slate banner stripe across screen
-  ctx.fillStyle = 'rgba(7, 10, 18, 0.82)';
-  ctx.fillRect(0, cy - 52, STAGE_WIDTH, subText ? 114 : 92);
+  // Sleek cinema slate banner stripe across screen with subtle sprocket notches
+  const bandH = subText ? 116 : 92;
+  ctx.fillStyle = 'rgba(7, 10, 18, 0.86)';
+  ctx.fillRect(0, cy - 52, STAGE_WIDTH, bandH);
 
   ctx.fillStyle = accent;
   ctx.fillRect(0, cy - 52, STAGE_WIDTH, 4);
-  ctx.fillRect(0, cy + (subText ? 58 : 36), STAGE_WIDTH, 4);
+  ctx.fillRect(0, cy - 52 + bandH - 4, STAGE_WIDTH, 4);
+
+  // Subtle film-strip sprocket ticks along the outer edges of the banner
+  ctx.fillStyle = `${accent}55`;
+  for (let i = 0; i < 6; i++) {
+    ctx.fillRect(22 + i * 26, cy - 42, 12, 6);
+    ctx.fillRect(STAGE_WIDTH - 34 - i * 26, cy - 42, 12, 6);
+    ctx.fillRect(22 + i * 26, cy - 52 + bandH - 14, 12, 6);
+    ctx.fillRect(STAGE_WIDTH - 34 - i * 26, cy - 52 + bandH - 14, 12, 6);
+  }
 
   // Main callout text
   ctx.font = `900 68px ${FONT_DISPLAY}`;

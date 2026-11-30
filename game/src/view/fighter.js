@@ -40,17 +40,19 @@ export function drawFighter(ctx, fighter, t, fxState = null) {
     drawAfterimages(ctx, x, y, facing, profile, moveKind, t);
   }
 
+  const BODY_SCALE = 1.1;
+
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(facing, 1);
+  ctx.scale(facing * BODY_SCALE, BODY_SCALE);
 
   // Subtle vibration during hitstun or hitstop impact
   if ((state === 'hitstun' || state === 'blockstun') && stateFrame < 10) {
-    const shake = (stateFrame % 2 === 0 ? 1 : -1) * (state === 'hitstun' ? 3.5 : 2);
+    const shake = (stateFrame % 2 === 0 ? 1 : -1) * (state === 'hitstun' ? 3.2 : 1.8);
     ctx.translate(shake, 0);
   }
 
-  const reachPx = computeVisualReach(fighter, move, moveKind, profile);
+  const reachPx = computeVisualReach(fighter, move, moveKind, profile) / BODY_SCALE;
 
   if (profile.id === 'anvil') {
     drawAnvilBody(ctx, {
@@ -331,8 +333,17 @@ function drawKestrelBody(ctx, p) {
   ctx.fill();
   ctx.stroke();
 
-  // Glowing cyan slit visor
-  ctx.fillStyle = hitFlash ? '#ffffff' : profile.accent;
+  // Dark mask bezel + permanent electric cyan slit visor (reads sharply even on hitflash!)
+  ctx.fillStyle = STAGE_COLORS.ink;
+  ctx.beginPath();
+  ctx.moveTo(-2, -9);
+  ctx.lineTo(17, -6);
+  ctx.lineTo(15, 5);
+  ctx.lineTo(-4, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = profile.accent;
   ctx.beginPath();
   ctx.moveTo(0, -6);
   ctx.lineTo(16, -4);
@@ -340,7 +351,27 @@ function drawKestrelBody(ctx, p) {
   ctx.lineTo(-2, 1);
   ctx.closePath();
   ctx.fill();
+
+  // Crisp bright visor specular glint
+  ctx.fillStyle = '#e8feff';
+  ctx.fillRect(4, -5, 8, 2);
   ctx.restore();
+
+  // Victory wind streaks when Kestrel wins
+  if (state === 'win') {
+    ctx.save();
+    ctx.strokeStyle = profile.accentBright;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 3; i++) {
+      const wy = -132 + i * 36 + Math.sin(t * 7 + i) * 5;
+      ctx.beginPath();
+      ctx.moveTo(-58, wy);
+      ctx.lineTo(-16, wy - 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // 7. Lead arm + primary hooked razor blade (scales cleanly to reachPx on active attacks!)
   const frontHand = computeKestrelFrontHand(shoulderX, shoulderY, state, phase, moveKind, reachPx, stateFrame);
@@ -695,6 +726,19 @@ function drawAnvilBody(ctx, p) {
   ctx.fillStyle = '#3b2e2c';
   ctx.fillRect(-38, -76, 10, 26);
   ctx.strokeRect(-38, -76, 10, 26);
+
+  // Rising celebratory steam/ember puffs from exhaust when Anvil wins
+  if (state === 'win') {
+    for (let i = 0; i < 3; i++) {
+      const phase = (t * 2.2 + i * 0.33) % 1;
+      const sx = -33 - phase * 18;
+      const sy = -80 - phase * 42;
+      ctx.fillStyle = i === 0 ? 'rgba(255, 210, 102, 0.55)' : `rgba(255, 232, 200, ${0.42 * (1 - phase)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4 + phase * 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 
   // 6. Armored welding-helm head with single blazing amber optic visor
@@ -1252,54 +1296,103 @@ function drawSprawledFighter(ctx, profile, isKo, t) {
   const isAnvil = profile.id === 'anvil';
   const scaleW = isAnvil ? 1.15 : 1.0;
 
+  if (!isAnvil) {
+    // Kestrel's splayed cyan scarf trailing behind KO body
+    ctx.fillStyle = profile.scarfShade;
+    ctx.strokeStyle = STAGE_COLORS.ink;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(16, -24);
+    ctx.quadraticCurveTo(46, -34, 78, -10);
+    ctx.lineTo(66, -2);
+    ctx.quadraticCurveTo(40, -18, 12, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
   // Sprawled body resting on the stage floor
   ctx.fillStyle = profile.body;
   ctx.strokeStyle = STAGE_COLORS.ink;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 3.2;
 
-  // Legs
-  drawRoundedRect(ctx, -82 * scaleW, -20, 56 * scaleW, 18, 7);
+  // Bent legs
+  drawRoundedRect(ctx, -84 * scaleW, -20, 56 * scaleW, 18, 7);
   ctx.fill();
   ctx.stroke();
+
+  // Boot highlight
+  ctx.fillStyle = profile.accent;
+  ctx.fillRect(-82 * scaleW, -18, 14, 14);
+  ctx.strokeRect(-82 * scaleW, -18, 14, 14);
 
   // Torso
   ctx.fillStyle = profile.body;
-  drawRoundedRect(ctx, -30 * scaleW, -30, 58 * scaleW, 28, 8);
+  drawRoundedRect(ctx, -30 * scaleW, -32, 58 * scaleW, 30, 8);
   ctx.fill();
   ctx.stroke();
 
-  // Accent chest trim
+  // Signature chest/pauldron detail
   ctx.fillStyle = profile.accent;
-  ctx.fillRect(-16 * scaleW, -26, 28 * scaleW, 10);
+  ctx.fillRect(-16 * scaleW, -28, 30 * scaleW, isAnvil ? 16 : 11);
+  ctx.strokeRect(-16 * scaleW, -28, 30 * scaleW, isAnvil ? 16 : 11);
 
-  // Head
+  if (isAnvil) {
+    ctx.fillStyle = profile.trim;
+    ctx.fillRect(-26 * scaleW, -32, 12, 26);
+    ctx.strokeRect(-26 * scaleW, -32, 12, 26);
+  }
+
+  // Head with iconic hood/helm silhouette
   ctx.fillStyle = isAnvil ? profile.body : profile.trim;
   ctx.beginPath();
   ctx.arc(38 * scaleW, -16, isAnvil ? 16 : 14, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
+  if (!isAnvil) {
+    // Hood crest on KO head
+    ctx.fillStyle = profile.body;
+    ctx.beginPath();
+    ctx.moveTo(28, -28);
+    ctx.lineTo(44, -36);
+    ctx.lineTo(42, -22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
   // Dimmed visor
-  ctx.fillStyle = isKo ? '#4b5568' : profile.accent;
+  ctx.fillStyle = isKo ? '#5c6a82' : profile.accent;
   ctx.fillRect(36 * scaleW, -20, 14, 5);
 
-  // Fallen weapon nearby
-  ctx.strokeStyle = profile.accent;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(46, -4);
-  ctx.lineTo(86, -8);
-  ctx.stroke();
+  // Fallen signature weapon resting beside fighter
+  if (isAnvil) {
+    ctx.fillStyle = '#2d2424';
+    ctx.strokeStyle = STAGE_COLORS.ink;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(62, -22, 24, 18);
+    ctx.strokeRect(62, -22, 24, 18);
+    ctx.fillStyle = profile.accent;
+    ctx.fillRect(80, -20, 5, 14);
+  } else {
+    ctx.strokeStyle = profile.accent;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(52, -4);
+    ctx.quadraticCurveTo(74, -12, 92, -6);
+    ctx.stroke();
+  }
 
   // Subtle KO dizzy stars orbiting above head
   if (isKo) {
     for (let i = 0; i < 3; i++) {
       const a = t * 4 + (i * Math.PI * 2) / 3;
-      const sx = 38 * scaleW + Math.cos(a) * 18;
-      const sy = -42 + Math.sin(a) * 6;
+      const sx = 38 * scaleW + Math.cos(a) * 19;
+      const sy = -44 + Math.sin(a) * 6;
       ctx.fillStyle = STAGE_COLORS.gold;
       ctx.beginPath();
-      ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }

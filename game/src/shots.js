@@ -99,7 +99,8 @@ const ids = () => FIGHTERS.map((f) => f.id);
 function playMatchToEnd(framesAfterEnd) {
   const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 3 });
   const p1 = [pilot({ range: 80, button: 'light' }), pilot({ range: 80, button: 'light' })];
-  const p2 = [pilot({ idle: true }), pilot({ range: 150, button: 'heavy' })];
+  // Kestrel's heavy reaches 148, Anvil's 165: Anvil keeps just outside and wins the exchanges, both hurt.
+  const p2 = [pilot({ range: 150, button: 'heavy' }), pilot({ range: 175, button: 'heavy' })];
   playUntil(match, p1, (m) => m.wins[0] === 1);
   playUntil(match, p2, (m) => m.phase === 'matchEnd' && m.phaseFrame >= framesAfterEnd);
   return match;

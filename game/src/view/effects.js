@@ -272,12 +272,16 @@ export function createEffectSystem() {
       state.shakeMag = Math.max(state.shakeMag, 12);
       state.flashAlpha = Math.max(state.flashAlpha, 0.2);
       state.flashColor = STAGE_COLORS.throwCore;
+      const midX = attacker && defender ? (attacker.x + defender.x) * 0.5 : cx;
       state.popups.push({
-        x: cx,
-        y: cy - 54,
+        x: midX,
+        y: GROUND_Y - 216,
         text: 'THROW!',
+        subText: 'GUARD BREAK',
         color: STAGE_COLORS.throwCore,
-        scale: 1.15,
+        borderColor: STAGE_COLORS.throwViolet,
+        badge: true,
+        scale: 1.0,
         life: 32,
         maxLife: 32,
       });
@@ -473,19 +477,46 @@ export function createEffectSystem() {
       ctx.restore();
     }
 
-    // Floating combat popups (COUNTER!, GUARD)
+    // Floating combat popups (COUNTER!, GUARD, THROW! badge)
     for (const p of state.popups) {
       const alpha = clamp((p.life / p.maxLife) * 1.4, 0, 1);
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.globalAlpha = alpha;
-      ctx.font = `900 ${Math.round(24 * p.scale)}px ${FONT_DISPLAY}`;
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = STAGE_COLORS.ink;
-      ctx.lineWidth = 5;
-      ctx.strokeText(p.text, 0, 0);
-      ctx.fillStyle = p.color;
-      ctx.fillText(p.text, 0, 0);
+      if (p.badge) {
+        ctx.rotate(-0.04);
+        ctx.fillStyle = 'rgba(11, 10, 22, 0.92)';
+        ctx.strokeStyle = p.borderColor || STAGE_COLORS.gold;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(-78, -20);
+        ctx.lineTo(86, -20);
+        ctx.lineTo(76, 18);
+        ctx.lineTo(-88, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = `900 24px ${FONT_DISPLAY}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, 0, -1);
+
+        if (p.subText) {
+          ctx.font = `700 10px ${FONT_MONO}`;
+          ctx.fillStyle = STAGE_COLORS.gold;
+          ctx.fillText(p.subText, 0, 29);
+        }
+      } else {
+        ctx.font = `900 ${Math.round(24 * p.scale)}px ${FONT_DISPLAY}`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = STAGE_COLORS.ink;
+        ctx.lineWidth = 5;
+        ctx.strokeText(p.text, 0, 0);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, 0, 0);
+      }
       ctx.restore();
     }
   }
