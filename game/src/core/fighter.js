@@ -6,7 +6,7 @@ const GRAVITY = 0.88;
 const ATTACK_BUFFER_FRAMES = 6;
 const JUMP_BUFFER_FRAMES = 8;
 const THROW_CHORD_FRAMES = 2;
-const PUSHBOX_HEIGHT = 96;
+const PUSHBOX_HEIGHT = 90;
 const ACTION_PRIORITY = ['special', 'heavy', 'light', 'up'];
 
 const clampX = (x) => Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, x));
@@ -18,7 +18,7 @@ export function createFighter(def, index) {
     hp: def.maxHp, maxHp: def.maxHp, meter: 0, maxMeter: def.maxMeter,
     state: 'idle', stateFrame: 0, move: null, hurtbox: null, hitbox: null, comboCount: 0,
     _def: def, _stun: 0, _guardAge: Infinity, _guardQueued: false,
-    _action: null, _actionTime: 0, _actionReadyFrame: 0, _throwChordUntil: -1,
+    _action: null, _actionTime: 0, _actionReadyFrame: 0, _throwChordUntil: -1, _keyboardReset: 0,
   };
   syncBoxes(fighter);
   return fighter;
@@ -33,18 +33,25 @@ export function setState(fighter, state) {
 function readAction(fighter, input, frame) {
   const pressed = input?.pressed;
   if (!pressed) return null;
-  const chord = input.chords && frame <= fighter._throwChordUntil &&
+  const chord = input.keyboardReset !== undefined && frame <= fighter._throwChordUntil &&
     ((fighter._action === 'light' && pressed.heavy) || (fighter._action === 'heavy' && pressed.light));
   if (pressed.throw || (pressed.light && pressed.heavy) || chord) return 'throw';
   return ACTION_PRIORITY.find((key) => pressed[key]);
 }
 
 export function captureInput(fighter, input, frame) {
+  const keyboardReset = input?.keyboardReset;
+  if (keyboardReset !== undefined && keyboardReset !== fighter._keyboardReset) {
+    fighter._keyboardReset = keyboardReset;
+    fighter._guardAge = Infinity;
+    fighter._guardQueued = false;
+    clearAction(fighter);
+  }
   const action = readAction(fighter, input, frame);
   // Meter earned later in this step must not activate an earlier special press.
   const hasMeter = action !== 'special' || fighter.meter >= fighter._def.moves.special.cost;
   if (action && hasMeter) {
-    const chordKey = input.chords && (action === 'light' || action === 'heavy');
+    const chordKey = keyboardReset !== undefined && (action === 'light' || action === 'heavy');
     const actionLocked = fighter.move || fighter._stun > 0 || !fighter.onGround;
     fighter._action = action;
     fighter._actionTime = action === 'up' ? JUMP_BUFFER_FRAMES : ATTACK_BUFFER_FRAMES + 1;
@@ -183,7 +190,7 @@ export function separateFighters(fighters, previousLeft) {
 
   // Respect the order at the beginning of the step, even if a lunge crossed the midpoint.
   const [left, right] = previousLeft === 0 ? [a, b] : [b, a];
-  const gap = (a._def.width + b._def.width) / 2;
+  const gap = a._def.pushHalfWidth + b._def.pushHalfWidth;
   const overlap = gap - (right.x - left.x);
   if (overlap <= 0) return;
 

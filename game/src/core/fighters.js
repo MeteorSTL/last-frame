@@ -9,7 +9,7 @@ const standingThrow = move('throw', {
 
 const kestrel = Object.freeze({
   id: 'kestrel', name: 'KESTREL', maxHp: 100, maxMeter: 100,
-  speed: 7.2, jumpSpeed: 15.6, width: 54, height: 148,
+  speed: 7.2, jumpSpeed: 15.6, width: 66, height: 148, pushHalfWidth: 46,
   moves: Object.freeze({
     throw: standingThrow,
     light: move('light', {
@@ -30,7 +30,7 @@ const kestrel = Object.freeze({
 
 const anvil = Object.freeze({
   id: 'anvil', name: 'ANVIL', maxHp: 100, maxMeter: 100,
-  speed: 5.9, jumpSpeed: 14.9, width: 66, height: 159,
+  speed: 5.9, jumpSpeed: 14.9, width: 78, height: 159, pushHalfWidth: 54,
   moves: Object.freeze({
     throw: standingThrow,
     light: move('light', {

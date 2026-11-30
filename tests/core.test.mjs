@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { createInput } from '../game/src/core/input.js';
 import { FIGHTERS } from '../game/src/core/fighters.js';
-import { GROUND_Y, STAGE_LEFT, STAGE_RIGHT } from '../game/src/core/fighter.js';
+import { GROUND_Y, STAGE_LEFT, STAGE_RIGHT, react } from '../game/src/core/fighter.js';
 import { createMatch, stepMatch } from '../game/src/core/match.js';
 
 function player({ held = [], pressed = [] } = {}) {
@@ -44,6 +44,12 @@ function setGap(match, gap) {
   match.fighters[1].x = 500 + gap;
 }
 
+const MATCHUPS = [
+  { fighters: ['kestrel', 'kestrel'], gap: 92 },
+  { fighters: ['kestrel', 'anvil'], gap: 100 },
+  { fighters: ['anvil', 'anvil'], gap: 108 },
+];
+
 function inputFor(index, actions) {
   return index === 0 ? frame(actions) : frame(undefined, actions);
 }
@@ -52,7 +58,7 @@ function attack(match, index, action) {
   return stepMatch(match, inputFor(index, { pressed: [action] }));
 }
 
-test('keyboard independently samples both players, rejects repeats, and handles aliases', () => {
+function keyboard() {
   const target = new EventTarget();
   target.document = new EventTarget();
   const input = createInput(target);
@@ -63,6 +69,12 @@ test('keyboard independently samples both players, rejects repeats, and handles 
     target.dispatchEvent(event);
     assert.equal(event.defaultPrevented, true);
   }
+
+  return { target, input, key };
+}
+
+test('keyboard independently samples both players, rejects repeats, and handles aliases', () => {
+  const { target, input, key } = keyboard();
 
   key('keydown', 'KeyD');
   key('keydown', 'ArrowLeft');
@@ -305,8 +317,215 @@ test('at 220 pixels Kestrel lunges to hit and Anvil hits without moving', () => 
     assert.equal(hit.move, 'special');
     assert.equal(defender.hp, defender.maxHp - special.damage);
     assert.equal(defender.state, 'knockdown');
-    if (index === 0) assert.ok(attacker.x - startX >= 76);
-    else assert.equal(attacker.x, startX);
+    if (index === 0) {
+      const staticReach = special.reach + defender.hurtbox.w / 2;
+      assert.ok(staticReach < 220);
+      assert.ok(attacker.x - startX > 220 - staticReach);
+    } else assert.equal(attacker.x, startX);
+  }
+});
+
+test('throw chords resolve both key orders and the numpad pair within two keyboard steps', () => {
+  const bindings = [
+    { fighter: 0, keys: ['KeyF', 'KeyG'] },
+    { fighter: 1, keys: ['KeyL', 'KeyK'] },
+    { fighter: 1, keys: ['Numpad1', 'Numpad2'] },
+  ];
+  for (const { fighter, keys: [first, second] } of bindings) {
+    for (const delay of [0, 1, 2]) {
+      const match = startFight();
+      const { key, input } = keyboard();
+      key('keydown', first);
+      for (let step = 0; step < delay; step++) assert.deepEqual(stepMatch(match, input.sample()), []);
+      key('keydown', second);
+      assert.deepEqual(stepMatch(match, input.sample()), [{ type: 'move', player: fighter, move: 'throw' }]);
+      assert.equal(match.fighters[fighter].move.frame, 1);
+      input.dispose();
+    }
+  }
+});
+
+test('a light held longer than two steps stays a light when heavy is pressed', () => {
+  const match = startFight();
+  const { key, input } = keyboard();
+  key('keydown', 'KeyF');
+  assert.deepEqual(stepMatch(match, input.sample()), []);
+  assert.deepEqual(stepMatch(match, input.sample()), []);
+  assert.deepEqual(stepMatch(match, input.sample()), [{ type: 'move', player: 0, move: 'light' }]);
+  key('keydown', 'KeyG');
+  assert.deepEqual(stepMatch(match, input.sample()), []);
+  assert.equal(match.fighters[0].move.id, 'light');
+  input.dispose();
+});
+
+test('focus loss clears the half of a throw chord already sampled by combat', () => {
+  const match = startFight();
+  const { target, key, input } = keyboard();
+  key('keydown', 'KeyF');
+  assert.deepEqual(stepMatch(match, input.sample()), []);
+  target.dispatchEvent(new Event('blur'));
+  key('keydown', 'KeyG');
+  assert.deepEqual(stepMatch(match, input.sample()), []);
+  assert.deepEqual(stepMatch(match, input.sample()), []);
+  assert.deepEqual(stepMatch(match, input.sample()), [{ type: 'move', player: 0, move: 'heavy' }]);
+  input.dispose();
+});
+
+test('buffered attack starts on the first free frame after recovery, with a six-step cutoff', () => {
+  for (const lead of [0, 1, 6, 7]) {
+    const match = startFight();
+    const { key, input } = keyboard();
+    const heavy = FIGHTERS[0].moves.heavy;
+    const lastRecoveryFrame = heavy.startup + heavy.active + heavy.recovery;
+    attack(match, 0, 'heavy');
+    advance(match, lastRecoveryFrame - lead - 1);
+
+    key('keydown', 'KeyF');
+    for (let step = 0; step < lead; step++) assert.deepEqual(stepMatch(match, input.sample()), []);
+    const ready = stepMatch(match, input.sample());
+    if (lead <= 6) assert.deepEqual(ready, [{ type: 'move', player: 0, move: 'light' }]);
+    else {
+      assert.deepEqual(ready, []);
+      assert.equal(match.fighters[0].move, null);
+    }
+    input.dispose();
+  }
+});
+
+test('buffered attack starts on the first free frame after blockstun and hitstun', () => {
+  for (const kind of ['block', 'hit']) {
+    for (const lead of [1, 6]) {
+      const match = startFight();
+      setGap(match, 80);
+      const { key, input } = keyboard();
+      const { startup, blockstun, hitstun } = FIGHTERS[0].moves.heavy;
+      const defense = kind === 'block' ? { held: ['down'] } : {};
+      stepMatch(match, frame({ pressed: ['heavy'] }, defense));
+      const [contact] = advance(match, startup, frame(undefined, defense));
+      assert.equal(contact.type, kind);
+      const stun = kind === 'block' ? blockstun : hitstun;
+      advance(match, match.hitstop + stun - lead - 1, frame(undefined, defense));
+
+      key('keydown', 'KeyK');
+      for (let step = 0; step < lead; step++) assert.deepEqual(stepMatch(match, input.sample()), []);
+      assert.deepEqual(stepMatch(match, input.sample()), [{ type: 'move', player: 1, move: 'light' }]);
+      input.dispose();
+    }
+  }
+});
+
+test('a light pressed in the last six airborne steps begins on the first grounded step', () => {
+  const probe = startFight();
+  attack(probe, 0, 'up');
+  const jumpFrame = probe.frame;
+  until(probe, (match) => match.fighters[0].onGround);
+  const remainingAirFrames = probe.frame - jumpFrame;
+
+  for (const lead of [1, 6, 7]) {
+    const match = startFight();
+    const { key, input } = keyboard();
+    attack(match, 0, 'up');
+    advance(match, remainingAirFrames - lead);
+    key('keydown', 'KeyF');
+    const airborne = [];
+    for (let step = 0; step < lead; step++) airborne.push(...stepMatch(match, input.sample()));
+    assert.deepEqual(airborne, [{ type: 'land', player: 0 }]);
+    const grounded = stepMatch(match, input.sample());
+    if (lead <= 6) assert.deepEqual(grounded, [{ type: 'move', player: 0, move: 'light' }]);
+    else assert.deepEqual(grounded, []);
+    input.dispose();
+  }
+});
+
+test('throw hits on frame five at body contact, ignores fresh guard, and pushes into knockdown', () => {
+  for (const index of [0, 1]) {
+    const target = 1 - index;
+    const match = startFight();
+    setGap(match, 100);
+    const defender = match.fighters[target];
+    const startX = defender.x;
+    const def = FIGHTERS[index].moves.throw;
+    assert.deepEqual(attack(match, index, 'throw'), [{ type: 'move', player: index, move: 'throw' }]);
+    assert.deepEqual(advance(match, 3), []);
+    const [hit] = stepMatch(match, inputFor(target, { held: ['down'], pressed: ['down'] }));
+
+    assert.equal(match.fighters[index].move.frame, 5);
+    assert.equal(hit.type, 'throw');
+    assert.equal(hit.attacker, index);
+    assert.equal(hit.player, target);
+    assert.equal(hit.move, 'throw');
+    assert.equal(hit.damage, def.damage);
+    assert.ok(Number.isFinite(hit.x) && Number.isFinite(hit.y));
+    assert.equal(defender.hp, defender.maxHp - def.damage);
+    assert.equal(defender.state, 'knockdown');
+    assert.deepEqual(advance(match, def.hitstop + 5), []);
+    assert.ok((defender.x - startX) * match.fighters[index].facing > 0);
+    assert.equal(defender.hp, defender.maxHp - def.damage);
+  }
+});
+
+test('throw catches standing and walking fighters', () => {
+  for (const walking of [false, true]) {
+    const match = startFight();
+    setGap(match, 108);
+    attack(match, 0, 'throw');
+    const [hit] = advance(match, 4, inputFor(1, walking ? { held: ['left'] } : {}));
+    assert.equal(hit.type, 'throw');
+    assert.equal(match.fighters[1].state, 'knockdown');
+  }
+});
+
+test('throw whiffs outside hurtbox reach or against airborne, attacking, stunned, or downed opponents', () => {
+  for (const state of ['out of range', 'jump', 'attack', 'hitstun', 'blockstun', 'knockdown']) {
+    const match = startFight();
+    const reach = FIGHTERS[0].moves.throw.reach + match.fighters[1].hurtbox.w / 2;
+    setGap(match, state === 'out of range' ? reach + 1 : 100);
+    if (state === 'jump') attack(match, 1, 'up');
+    else if (state === 'attack') attack(match, 1, 'heavy');
+    else if (state !== 'out of range') react(match.fighters[1], state, 30, 0);
+
+    attack(match, 0, 'throw');
+    const events = advance(match, 6);
+    assert.deepEqual(events, [{ type: 'whiff', player: 0, move: 'throw' }], state);
+    assert.equal(match.fighters[1].hp, 100);
+  }
+});
+
+test('a light strike beats a simultaneous throw for either character', () => {
+  for (const index of [0, 1]) {
+    const match = startFight();
+    setGap(match, 100);
+    const commands = inputFor(index, { pressed: ['light'] });
+    commands[1 - index] = player({ pressed: ['throw'] });
+    stepMatch(match, commands);
+    const [hit] = until(match, () => match.hitstop > 0);
+    assert.equal(hit.type, 'hit');
+    assert.equal(hit.move, 'light');
+    assert.equal(hit.attacker, index);
+    assert.equal(match.fighters[index].hp, 100);
+    assert.equal(match.fighters[1 - index].move, null);
+  }
+});
+
+test('each matchup has independent push and hurt widths, with both lights and throws in range', () => {
+  for (const { fighters, gap } of MATCHUPS) {
+    for (const index of [0, 1]) {
+      for (const move of ['light', 'throw']) {
+        const match = startFight({ fighters });
+        const [a, b] = match.fighters;
+        advance(match, 60, frame({ held: ['right'] }, { held: ['left'] }));
+        assert.ok(Math.abs(b.x - a.x - gap) < 0.0001);
+        assert.deepEqual(match.fighters.map(({ id, hurtbox }) => [id, hurtbox.w]),
+          fighters.map((id) => [id, id === 'kestrel' ? 66 : 78]));
+        assert.ok(a.hurtbox.x + a.hurtbox.w < b.hurtbox.x);
+
+        attack(match, index, move);
+        const [hit] = until(match, () => match.hitstop > 0);
+        assert.equal(hit.type, move === 'throw' ? 'throw' : 'hit');
+        assert.equal(hit.attacker, index);
+        assert.equal(hit.damage, FIGHTERS.find(({ id }) => id === fighters[index]).moves[move].damage);
+      }
+    }
   }
 });
 
@@ -316,7 +535,7 @@ test('simultaneous movement respects body collision and both stage boundaries', 
   advance(match, 10, frame({ held: ['right'] }, { held: ['left'] }));
   assert.ok(a.x > 420 && b.x < 860);
   advance(match, 100, frame({ held: ['right'] }, { held: ['left'] }));
-  const gap = (a.hurtbox.w + b.hurtbox.w) / 2;
+  const gap = 100;
   assert.ok(Math.abs(b.x - a.x - gap) < 0.0001);
   advance(match, 300, frame({ held: ['left'] }, { held: ['right'] }));
   assert.equal(a.x, STAGE_LEFT);
@@ -324,6 +543,23 @@ test('simultaneous movement respects body collision and both stage boundaries', 
   advance(match, 300, frame({ held: ['right'] }, { held: ['right'] }));
   assert.equal(b.x, STAGE_RIGHT);
   assert.equal(a.x, STAGE_RIGHT - gap);
+  advance(match, 300, frame({ held: ['left'] }, { held: ['left'] }));
+  assert.equal(a.x, STAGE_LEFT);
+  assert.equal(b.x, STAGE_LEFT + gap);
+});
+
+test('a forward lunge keeps both fighters apart while hitting a cornered opponent', () => {
+  const match = startFight();
+  const [attacker, defender] = match.fighters;
+  attacker.x = STAGE_RIGHT - 100;
+  defender.x = STAGE_RIGHT;
+  attacker.meter = FIGHTERS[0].moves.special.cost;
+  attack(match, 0, 'special');
+  const [hit] = until(match, () => match.hitstop > 0);
+  assert.equal(hit.type, 'hit');
+  assert.equal(hit.move, 'special');
+  advance(match, 60);
+  assert.deepEqual([attacker.x, defender.x], [STAGE_RIGHT - 100, STAGE_RIGHT]);
 });
 
 test('both players can jump simultaneously and land exactly once', () => {
@@ -338,13 +574,19 @@ test('both players can jump simultaneously and land exactly once', () => {
 });
 
 test('crossing over an opponent switches both characters to face one another', () => {
-  const match = startFight();
-  setGap(match, 62);
-  stepMatch(match, frame({ held: ['right'], pressed: ['up'] }));
-  advance(match, 52, frame({ held: ['right'] }));
-  const [a, b] = match.fighters;
-  assert.ok(a.x > b.x && a.onGround);
-  assert.deepEqual([a.facing, b.facing], [-1, 1]);
+  for (const { fighters, gap } of MATCHUPS) {
+    for (const index of [0, 1]) {
+      const match = startFight({ fighters });
+      setGap(match, gap);
+      const direction = index === 0 ? 'right' : 'left';
+      stepMatch(match, inputFor(index, { held: [direction], pressed: ['up'] }));
+      advance(match, 52, inputFor(index, { held: [direction] }));
+      const [a, b] = match.fighters;
+      assert.ok(a.x > b.x && match.fighters[index].onGround, `${fighters[index]} jumping from ${gap}px`);
+      assert.deepEqual([a.facing, b.facing], [-1, 1]);
+      assert.ok(a.x - b.x >= gap - 0.0001);
+    }
+  }
 });
 
 test('each player wins a best-of-three match and a rematch starts fresh', () => {

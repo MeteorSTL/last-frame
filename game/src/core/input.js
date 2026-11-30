@@ -21,6 +21,7 @@ export function createInput(target) {
   const keys = new Set();
   const edges = BINDINGS.map(() => new Set());
   const document = target.document;
+  let keyboardReset = 0;
 
   function held(player, action) {
     return BINDINGS[player][action].some((code) => keys.has(code));
@@ -43,6 +44,7 @@ export function createInput(target) {
   }
 
   function reset() {
+    keyboardReset++;
     keys.clear();
     for (const edge of edges) edge.clear();
   }
@@ -55,7 +57,7 @@ export function createInput(target) {
   return {
     sample() {
       return edges.map((edge, player) => {
-        const snapshot = { held: {}, pressed: {}, chords: true };
+        const snapshot = { held: {}, pressed: {}, keyboardReset };
         for (const action of ACTIONS) {
           snapshot.held[action] = held(player, action);
           snapshot.pressed[action] = edge.has(action);

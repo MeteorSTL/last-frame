@@ -216,6 +216,71 @@ export function createEffectSystem() {
         width: 4,
         hex: true,
       });
+    } else if (ev.type === 'throw') {
+      const attackerIdx = typeof ev.attacker === 'number' ? ev.attacker : ev.player === 0 ? 1 : 0;
+      const defenderIdx = typeof ev.player === 'number' ? ev.player : attackerIdx === 0 ? 1 : 0;
+      const attacker = fighters[attackerIdx];
+      const defender = fighters[defenderIdx];
+
+      const cx = Number.isFinite(ev.x) ? ev.x : defender ? defender.x : STAGE_WIDTH * 0.5;
+      const cy = Number.isFinite(ev.y) ? ev.y : defender ? defender.y - 90 : GROUND_Y - 90;
+      const blowDir = attacker && defender ? (defender.x >= attacker.x ? 1 : -1) : 1;
+
+      // Guard-shatter violet-gold burst + slam dust wave
+      spawnHitSparks(cx, cy, STAGE_COLORS.throwViolet, 20, 1.3, blowDir);
+      spawnHitSparks(cx, cy, STAGE_COLORS.gold, 8, 1.0, blowDir);
+      state.bursts.push({
+        x: cx,
+        y: cy,
+        radius: 48,
+        color: STAGE_COLORS.throwViolet,
+        core: STAGE_COLORS.throwCore,
+        life: 14,
+        maxLife: 14,
+        spikes: 8,
+        rot: 0.4,
+        alphaScale: 0.9,
+      });
+      state.rings.push({
+        x: cx,
+        y: cy,
+        r: 18,
+        maxR: 132,
+        color: STAGE_COLORS.throwViolet,
+        life: 16,
+        maxLife: 16,
+        width: 5.5,
+        hex: true,
+      });
+
+      // Floor impact dust plume under thrown fighter
+      const slamX = defender ? defender.x : cx;
+      for (let i = 0; i < 10; i++) {
+        const dir = i % 2 === 0 ? 1 : -1;
+        state.dust.push({
+          x: slamX + dir * (10 + i * 4),
+          y: GROUND_Y - 2,
+          vx: dir * (2.6 + (i % 4) * 1.2),
+          vy: -1.1 - (i % 3) * 0.7,
+          r: 10 + (i % 3) * 3,
+          life: 20,
+          maxLife: 20,
+        });
+      }
+
+      state.hitFlash[defenderIdx] = 10;
+      state.shakeMag = Math.max(state.shakeMag, 12);
+      state.flashAlpha = Math.max(state.flashAlpha, 0.2);
+      state.flashColor = STAGE_COLORS.throwCore;
+      state.popups.push({
+        x: cx,
+        y: cy - 54,
+        text: 'THROW!',
+        color: STAGE_COLORS.throwCore,
+        scale: 1.15,
+        life: 32,
+        maxLife: 32,
+      });
     } else if (ev.type === 'jump' || ev.type === 'land') {
       const fighter = fighters[ev.player ?? 0];
       if (fighter) {

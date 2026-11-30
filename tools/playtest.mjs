@@ -84,7 +84,7 @@ try {
 
   // Close in again and trade: P1 jabs, then P2 jabs.
   await page.keyDown('KeyD');
-  s = await waitFor((x) => Math.abs(x.f[0].x - x.f[1].x) < 95, 3000);
+  s = await waitFor((x) => Math.abs(x.f[0].x - x.f[1].x) < 112, 3000);
   await page.keyUp('KeyD');
   const before = await state();
   await page.tap('KeyF');
@@ -99,12 +99,31 @@ try {
   s = await state();
   check('P2 lands a hit', s.f[0].hp < before2.f[0].hp, `P1 hp ${before2.f[0].hp} -> ${s.f[0].hp}`);
 
+  // P2 holds guard; P1 walks in and throws with F+G pressed together.
+  await page.keyDown('ArrowDown');
+  await page.keyDown('KeyD');
+  s = await waitFor((x) => Math.abs(x.f[0].x - x.f[1].x) < 112, 3000);
+  await page.keyUp('KeyD');
+  await sleep(300);
+  const beforeThrow = await state();
+  await page.keyDown('KeyF');
+  await page.keyDown('KeyG');
+  await sleep(60);
+  await page.keyUp('KeyF');
+  await page.keyUp('KeyG');
+  await sleep(250);
+  s = await state();
+  await snap('3b-throw');
+  await page.keyUp('ArrowDown');
+  check('F+G throws a guarding P2', s.f[1].hp < beforeThrow.f[1].hp, `P2 hp ${beforeThrow.f[1].hp} -> ${s.f[1].hp}, state ${s.f[1].state}`);
+  await sleep(900);
+
   // P1 presses until the round ends; P2 stands still.
   const round = s.round;
   for (let i = 0; i < 200; i += 1) {
     s = await state();
     if (s.phase !== 'fight') break;
-    if (Math.abs(s.f[0].x - s.f[1].x) > 95) {
+    if (Math.abs(s.f[0].x - s.f[1].x) > 112) {
       await page.keyDown('KeyD');
       await sleep(120);
       continue;
@@ -130,7 +149,7 @@ try {
     s = await state();
     if (s.screen !== 'match' || s.phase === 'matchEnd') break;
     if (s.phase !== 'fight') { await sleep(150); continue; }
-    if (Math.abs(s.f[0].x - s.f[1].x) > 95) {
+    if (Math.abs(s.f[0].x - s.f[1].x) > 112) {
       await page.keyDown('ArrowLeft');
       await sleep(120);
       continue;

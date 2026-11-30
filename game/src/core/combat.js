@@ -3,10 +3,18 @@ import { react } from './fighter.js';
 const PARRY_WINDOW = 6;
 const PARRY_FREEZE = 18;
 const PARRY_STUN = 36;
+const THROWABLE_STATES = new Set(['idle', 'walk', 'block']);
+
+function canThrow(attacker, target) {
+  return attacker.onGround && target.onGround && THROWABLE_STATES.has(target.state) &&
+    (target.x - attacker.x) * attacker.facing > 0;
+}
 
 function contact(attacker, target) {
   const attack = attacker.hitbox;
   if (!attack || attacker.move.connected) return null;
+  const isThrow = attacker.move.id === 'throw';
+  if (isThrow && !canThrow(attacker, target)) return null;
 
   const hurt = target.hurtbox;
   const left = Math.max(attack.x, hurt.x);
@@ -18,8 +26,8 @@ function contact(attacker, target) {
   const facingAttack = (attacker.x - target.x) * target.facing > 0;
   const guarding = target.onGround && facingAttack &&
     (target.state === 'block' || target.state === 'blockstun');
-  let type = 'hit';
-  if (guarding) {
+  let type = isThrow ? 'throw' : 'hit';
+  if (!isThrow && guarding) {
     type = target.state === 'block' && target._guardAge < PARRY_WINDOW ? 'parry' : 'block';
   }
   return {
@@ -58,7 +66,8 @@ export function resolveCombat(match, events) {
       target.hp = Math.max(0, target.hp - def.damage);
       if (attacker.move === move && move.id === 'light') attacker.comboCount = move.chained ? 2 : 1;
       const stun = def.hitstun + (counter ? 3 : 0);
-      react(target, move.id === 'special' ? 'knockdown' : 'hitstun', stun, direction * def.knockback);
+      const state = type === 'throw' || move.id === 'special' ? 'knockdown' : 'hitstun';
+      react(target, state, stun, direction * def.knockback);
       match.hitstop = Math.max(match.hitstop, def.hitstop);
     }
     events.push({

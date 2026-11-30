@@ -190,12 +190,12 @@ export function drawTitleScreen(ctx, ui, t) {
   ctx.restore();
 
   // Dual Controls Reference Cards at bottom (instant clarity for players & judges!)
-  drawControlCard(ctx, 52, STAGE_HEIGHT - 122, 540, 96, 'PLAYER 1 — KESTREL', FIGHTER_PROFILES.kestrel.accent, [
-    'MOVE: A / D    JUMP: W    BLOCK / PARRY: S',
+  drawControlCard(ctx, 44, STAGE_HEIGHT - 122, 560, 96, 'PLAYER 1 — KESTREL', FIGHTER_PROFILES.kestrel.accent, [
+    'MOVE: A/D   JUMP: W   BLOCK/PARRY: S   THROW: F+G',
     'LIGHT: F (Fast)   HEAVY: G (Long)   SPECIAL: H (Meter)',
   ]);
-  drawControlCard(ctx, STAGE_WIDTH - 592, STAGE_HEIGHT - 122, 540, 96, 'PLAYER 2 — ANVIL', FIGHTER_PROFILES.anvil.accent, [
-    'MOVE: ← / →    JUMP: ↑    BLOCK / PARRY: ↓',
+  drawControlCard(ctx, STAGE_WIDTH - 604, STAGE_HEIGHT - 122, 560, 96, 'PLAYER 2 — ANVIL', FIGHTER_PROFILES.anvil.accent, [
+    'MOVE: ←/→   JUMP: ↑   BLOCK/PARRY: ↓   THROW: K+L',
     'LIGHT: K / Num1   HEAVY: L / Num2   SPECIAL: ; / Num3',
   ]);
 }
@@ -363,14 +363,14 @@ function drawFighterCard(ctx, x, y, w, h, tag, profile, facing, t, isReady = fal
 
   // Move list box
   ctx.fillStyle = 'rgba(7, 10, 18, 0.72)';
-  ctx.fillRect(x + 22, y + 228, 242, 158);
+  ctx.fillRect(x + 22, y + 216, 250, 178);
   ctx.strokeStyle = 'rgba(180, 204, 242, 0.22)';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 22, y + 228, 242, 158);
+  ctx.strokeRect(x + 22, y + 216, 250, 178);
 
   ctx.font = `700 12px ${FONT_MONO}`;
   ctx.fillStyle = STAGE_COLORS.gold;
-  ctx.fillText('SIGNATURE MOVES', x + 36, y + 252);
+  ctx.fillText('SIGNATURE MOVES', x + 34, y + 236);
 
   const mData = fighterData && fighterData.moves ? fighterData.moves : null;
   const lightDesc = mData && mData.light
@@ -382,21 +382,25 @@ function drawFighterCard(ctx, x, y, w, h, tag, profile, facing, t, isReady = fal
   const specialDesc = mData && mData.special
     ? `${mData.special.startup}f • ${mData.special.cost || 45} meter • ${mData.special.lunge ? 'Dash lunge' : `${mData.special.reach}px`}`
     : 'Uses Meter';
+  const throwDesc = mData && mData.throw
+    ? `${mData.throw.startup}f • ${mData.throw.reach}px • Guard Break`
+    : '5f • Guard Break (F+G / K+L)';
 
   const moves = [
-    ['LIGHT', profile.moves.light, lightDesc],
-    ['HEAVY', profile.moves.heavy, heavyDesc],
-    ['SPECIAL', profile.moves.special, specialDesc],
+    ['LIGHT', profile.moves.light, lightDesc, profile.accentBright],
+    ['HEAVY', profile.moves.heavy, heavyDesc, profile.accentBright],
+    ['SPECIAL', profile.moves.special, specialDesc, profile.accentBright],
+    ['THROW', profile.moves.throw || 'GUARD THROW', throwDesc, STAGE_COLORS.throwCore],
   ];
-  let my = y + 282;
-  for (const [slot, name, desc] of moves) {
-    ctx.font = `800 13px ${FONT_UI}`;
-    ctx.fillStyle = profile.accentBright;
-    ctx.fillText(`${slot}: ${name}`, x + 36, my);
+  let my = y + 260;
+  for (const [slot, name, desc, color] of moves) {
+    ctx.font = `800 12px ${FONT_UI}`;
+    ctx.fillStyle = color;
+    ctx.fillText(`${slot}: ${name}`, x + 34, my);
     ctx.font = `600 11px ${FONT_MONO}`;
-    ctx.fillStyle = 'rgba(195, 210, 238, 0.72)';
-    ctx.fillText(desc, x + 36, my + 16);
-    my += 36;
+    ctx.fillStyle = 'rgba(195, 210, 238, 0.75)';
+    ctx.fillText(desc, x + 34, my + 14);
+    my += 34;
   }
 
   if (hintText) {

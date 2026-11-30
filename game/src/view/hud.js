@@ -367,13 +367,13 @@ function drawComboCounter(ctx, side, fighter, profile) {
 
 function drawBottomStrip(ctx, muted) {
   ctx.save();
-  ctx.font = `600 12px ${FONT_MONO}`;
+  ctx.font = `600 11px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(206, 220, 246, 0.56)';
+  ctx.fillStyle = 'rgba(206, 220, 246, 0.58)';
   const muteLabel = muted ? '[M] SOUND OFF' : '[M] SOUND ON';
   ctx.fillText(
-    `P1: A/D W S F/G/H   |   P2: ←/→ ↑ ↓ K/L/;   |   LAST-FRAME PARRY: TAP BLOCK   |   ${muteLabel}   [ESC] PAUSE`,
+    `P1: A/D W S F/G/H  THROW:F+G   |   P2: ←/→ ↑ ↓ K/L/;  THROW:K+L   |   PARRY: TAP BLOCK   |   ${muteLabel}   [ESC] PAUSE`,
     STAGE_WIDTH * 0.5,
     STAGE_HEIGHT - 14
   );

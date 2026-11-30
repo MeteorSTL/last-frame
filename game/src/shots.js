@@ -19,6 +19,15 @@ function gap(match) {
   return Math.abs(match.fighters[0].x - match.fighters[1].x);
 }
 
+/** The nearest two fighters' feet can be: the sum of their push-box half widths. */
+function closestGap(a, b) {
+  const half = (fighter) => {
+    const def = FIGHTERS.find((f) => f.id === fighter.id) ?? {};
+    return def.pushHalfWidth ?? (def.width ?? 60) / 2;
+  };
+  return half(a) + half(b);
+}
+
 /** Can this fighter act right now (not mid-move, not stunned)? */
 function free(fighter) {
   return fighter.move === null && (fighter.state === 'idle' || fighter.state === 'walk');
@@ -52,11 +61,15 @@ function pilot({ range = 90, button = 'light', guard = false, lateGuard = false,
     if (guard) return keys({ down: true });
     cooldown -= 1;
     const distance = gap(match);
-    if (distance > range + 12) return keys({ [toward]: true });
-    if (distance < range - 40) return keys({ [away]: true });
+    // Bodies cannot get closer than their push boxes allow, so a range inside that is reached at contact.
+    const want = Math.max(range, closestGap(self, other) + 4);
+    if (distance > want + 12) return keys({ [toward]: true });
+    if (distance < want - 40) return keys({ [away]: true });
     if (free(self) && cooldown <= 0) {
       cooldown = 24;
-      return keys({ [button]: true }, { [button]: true });
+      // The throw is light and heavy pressed together.
+      const buttons = button === 'throw' ? { light: true, heavy: true } : { [button]: true };
+      return keys(buttons, buttons);
     }
     return keys();
   };
@@ -121,6 +134,14 @@ export const SCENES = {
     const events = playUntil(match, [pilot({ range: 140, button: 'heavy' }), pilot({ idle: true, lateGuard: true })],
       (m, ev) => ev.some((e) => e.type === 'parry'));
     flow.adopt(SCREEN_MATCH, match, [...events, ...hold(match, 3)]);
+  },
+  /** Guard is beaten by the throw: P2 holds guard, P1 walks in and grabs. */
+  throw(flow) {
+    const match = createMatch({ fighters: ids(), roundsToWin: 2, seed: 13 });
+    playUntil(match, [pilot({ idle: true }), pilot({ range: 85, button: 'light' })], (m) => m.fighters[0].hp <= 81);
+    const events = playUntil(match, [pilot({ range: 60, button: 'throw' }), pilot({ guard: true })],
+      (m, ev) => ev.some((e) => e.type === 'throw'));
+    flow.adopt(SCREEN_MATCH, match, [...events, ...hold(match, 4)]);
   },
   /** Special move on screen, its meter earned by landing hits first. */
   special(flow) {

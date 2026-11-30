@@ -100,6 +100,7 @@ function computeVisualReach(fighter, move, moveKind, profile) {
       return clamp(farEdge, 72, 230);
     }
   }
+  if (moveKind === 'throw') return 78;
   if (profile.id === 'anvil') {
     if (moveKind === 'special') return 188;
     if (moveKind === 'heavy') return 166;
@@ -210,19 +211,19 @@ function drawKestrelBody(ctx, p) {
       leadLegX = 18;
       trailLegX = -30;
     } else if (phase === 'active') {
-      const lunge = moveKind === 'light' ? 14 : moveKind === 'heavy' ? 28 : 36;
-      hipY = moveKind === 'heavy' ? -60 : -68;
+      const lunge = moveKind === 'light' ? 8 : moveKind === 'throw' ? 14 : moveKind === 'heavy' ? 14 : 16;
+      hipY = moveKind === 'heavy' ? -64 : -68;
       hipX = lunge;
-      bodyLean = moveKind === 'light' ? 0.3 : 0.44;
-      leadLegX = lunge + 28;
-      trailLegX = -34;
+      bodyLean = moveKind === 'light' ? 0.24 : moveKind === 'throw' ? 0.36 : 0.34;
+      leadLegX = lunge + 24;
+      trailLegX = -30;
     } else {
       // Recovery follow-through
       hipY = -66;
-      hipX = 10;
-      bodyLean = 0.22;
-      leadLegX = 28;
-      trailLegX = -28;
+      hipX = moveKind === 'throw' ? 12 : 6;
+      bodyLean = moveKind === 'throw' ? 0.32 : 0.18;
+      leadLegX = 24;
+      trailLegX = -26;
     }
   }
 
@@ -355,11 +356,15 @@ function drawKestrelBody(ctx, p) {
 
   drawCrescentBlade(ctx, frontHand.x, frontHand.y, frontHand.angle, bladeLen, profile, state === 'attack' && phase === 'active');
 
-  // 8. Attack startup charge glint or active cel-shaded slash smear arc
+  // 8. Attack startup charge glint or active cel-shaded slash/grab arc
   if (state === 'attack' && phase === 'startup') {
-    drawStartupGlint(ctx, frontHand.x, frontHand.y, profile.accent, moveKind);
+    drawStartupGlint(ctx, frontHand.x, frontHand.y, moveKind === 'throw' ? STAGE_COLORS.throwViolet : profile.accent, moveKind);
   } else if (state === 'attack' && phase === 'active') {
-    drawKestrelSlashArc(ctx, shoulderX, shoulderY, reachPx, moveKind, profile, stateFrame);
+    if (moveKind === 'throw') {
+      drawThrowGrabArc(ctx, shoulderX, shoulderY, reachPx);
+    } else {
+      drawKestrelSlashArc(ctx, shoulderX, shoulderY, reachPx, moveKind, profile, stateFrame);
+    }
   }
 }
 
@@ -408,9 +413,16 @@ function computeKestrelFrontHand(sx, sy, state, phase, moveKind, reachPx, stateF
   }
   if (state === 'attack') {
     if (phase === 'startup') {
+      if (moveKind === 'throw') {
+        return { elbowX: sx + 14, elbowY: sy + 6, x: sx + 34, y: sy - 4, angle: -0.35 };
+      }
       return { elbowX: sx - 20, elbowY: sy + 10, x: sx - 38, y: sy - 12, angle: -2.6 };
     }
     if (phase === 'active') {
+      if (moveKind === 'throw') {
+        const ext = clamp(reachPx - 20, 44, 62);
+        return { elbowX: sx + ext * 0.55, elbowY: sy - 10, x: sx + ext, y: sy - 14, angle: -0.5 };
+      }
       if (moveKind === 'light') {
         const ext = Math.min(reachPx - 36, 56);
         return { elbowX: sx + ext * 0.52, elbowY: sy + 4, x: sx + ext, y: sy - 4, angle: 0.08 };
@@ -437,6 +449,9 @@ function computeKestrelBackHand(sx, sy, state, phase, moveKind) {
     return { elbowX: sx - 24, elbowY: sy - 8, x: sx - 42, y: sy - 28, angle: -2.2 };
   }
   if (state === 'attack' && phase === 'active') {
+    if (moveKind === 'throw') {
+      return { elbowX: sx + 22, elbowY: sy + 14, x: sx + 54, y: sy + 8, angle: 0.28 };
+    }
     if (moveKind === 'special') {
       return { elbowX: sx + 24, elbowY: sy + 16, x: sx + 54, y: sy + 18, angle: 0.12 };
     }
@@ -580,18 +595,18 @@ function drawAnvilBody(ctx, p) {
       leadLegX = 22;
       trailLegX = -36;
     } else if (phase === 'active') {
-      const lunge = moveKind === 'light' ? 12 : moveKind === 'heavy' ? 22 : 30;
-      hipY = moveKind === 'special' ? -68 : -74;
+      const lunge = moveKind === 'light' ? 6 : moveKind === 'throw' ? 12 : moveKind === 'heavy' ? 12 : 16;
+      hipY = moveKind === 'special' ? -70 : -74;
       hipX = lunge;
-      bodyLean = moveKind === 'light' ? 0.22 : 0.34;
-      leadLegX = lunge + 32;
-      trailLegX = -36;
+      bodyLean = moveKind === 'light' ? 0.18 : moveKind === 'throw' ? 0.3 : 0.26;
+      leadLegX = lunge + 28;
+      trailLegX = -32;
     } else {
       hipY = -72;
-      hipX = 12;
-      bodyLean = 0.2;
-      leadLegX = 30;
-      trailLegX = -30;
+      hipX = moveKind === 'throw' ? 12 : 8;
+      bodyLean = moveKind === 'throw' ? 0.26 : 0.16;
+      leadLegX = 28;
+      trailLegX = -28;
     }
   }
 
@@ -780,16 +795,31 @@ function drawAnvilWeaponAndArm(ctx, p) {
     glowing = true;
   } else if (state === 'attack') {
     if (phase === 'startup') {
-      // Dramatic rear wind-up telegraph!
-      handX = sx - 32;
-      handY = sy - 16;
-      hammerX = sx - 64;
-      hammerY = sy - 40;
-      hammerAngle = -2.3;
-      glowing = true;
+      if (moveKind === 'throw') {
+        // Two-handed reach-in clinch telegraph
+        handX = sx + 38;
+        handY = sy - 8;
+        hammerX = sx - 16;
+        hammerY = sy + 28;
+        hammerAngle = 2.1;
+      } else {
+        // Dramatic rear wind-up telegraph!
+        handX = sx - 32;
+        handY = sy - 16;
+        hammerX = sx - 64;
+        hammerY = sy - 40;
+        hammerAngle = -2.3;
+        glowing = true;
+      }
     } else if (phase === 'active') {
       glowing = true;
-      if (moveKind === 'light') {
+      if (moveKind === 'throw') {
+        handX = sx + clamp(reachPx - 14, 52, 68);
+        handY = sy - 10;
+        hammerX = sx - 12;
+        hammerY = sy + 32;
+        hammerAngle = 2.0;
+      } else if (moveKind === 'light') {
         // Short, snappy armored piston jab
         handX = sx + clamp(reachPx - 36, 48, 72);
         handY = sy - 2;
@@ -859,11 +889,15 @@ function drawAnvilWeaponAndArm(ctx, p) {
   // Massive Forge Hammer / Wrecking Mace Head
   drawHammerHead(ctx, hammerX, hammerY, hammerAngle, profile, outlineColor, glowing, moveKind === 'heavy' || moveKind === 'special');
 
-  // Startup charge or active molten sweep arc
+  // Startup charge or active molten sweep / violet guard-break grab arc
   if (state === 'attack' && phase === 'startup') {
-    drawStartupGlint(ctx, hammerX, hammerY, profile.trim, moveKind);
+    drawStartupGlint(ctx, moveKind === 'throw' ? handX : hammerX, moveKind === 'throw' ? handY : hammerY, moveKind === 'throw' ? STAGE_COLORS.throwViolet : profile.trim, moveKind);
   } else if (state === 'attack' && phase === 'active') {
-    drawAnvilImpactTrail(ctx, sx, sy, hammerX, hammerY, moveKind, profile, t);
+    if (moveKind === 'throw') {
+      drawThrowGrabArc(ctx, sx, sy, reachPx);
+    } else {
+      drawAnvilImpactTrail(ctx, sx, sy, hammerX, hammerY, moveKind, profile, t);
+    }
   }
 }
 
@@ -1026,6 +1060,33 @@ function drawBoot(ctx, x, y, w, h, color, outlineColor) {
   ctx.lineTo(x - w * 0.5, y);
   ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawThrowGrabArc(ctx, sx, sy, reachPx) {
+  // Electric violet-gold clinch bracket showing unmistakable guard-break throw reach
+  ctx.save();
+  const gx = sx + clamp(reachPx * 0.72, 46, 78);
+  const gy = sy - 2;
+
+  ctx.shadowColor = STAGE_COLORS.throwViolet;
+  ctx.shadowBlur = 14;
+
+  // Dual closing grab claws / shock brackets
+  ctx.strokeStyle = STAGE_COLORS.throwViolet;
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(gx, gy, 34, -1.15, -0.2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(gx, gy, 34, 0.2, 1.15);
+  ctx.stroke();
+
+  ctx.strokeStyle = STAGE_COLORS.throwCore;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(gx, gy, 24, -0.95, 0.95);
   ctx.stroke();
   ctx.restore();
 }

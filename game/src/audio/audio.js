@@ -151,10 +151,14 @@ export function createAudio() {
     const moveStr = String(event.move || '').toLowerCase();
     const isHeavy = moveStr.includes('heavy') || (event.damage || 0) >= 14;
     const isSpecial = moveStr.includes('special');
+    const isThrow = moveStr.includes('throw');
 
     switch (type) {
       case 'move':
-        if (isSpecial) {
+        if (isThrow) {
+          playNoise(0.08, 'bandpass', 1500, 620, 0.2);
+          playTone(340, 520, 0.08, 'triangle', 0.16);
+        } else if (isSpecial) {
           playTone(220, 680, 0.22, 'sawtooth', 0.22);
           playNoise(0.2, 'bandpass', 2400, 620, 0.24);
         } else if (isHeavy) {
@@ -164,6 +168,14 @@ export function createAudio() {
           playNoise(0.09, 'highpass', 1800, 900, 0.18);
           playTone(420, 210, 0.07, 'sine', 0.12);
         }
+        break;
+
+      case 'throw':
+        // Clinch snap + guard-shatter chime + heavy floor slam thud
+        playNoise(0.06, 'bandpass', 2600, 900, 0.3);
+        playTone(620, 310, 0.14, 'sawtooth', 0.22, sfxGain, 0.02);
+        playTone(125, 32, 0.34, 'sine', 0.56, sfxGain, 0.06);
+        playNoise(0.2, 'lowpass', 1100, 200, 0.36, sfxGain, 0.06);
         break;
 
       case 'whiff':
