@@ -110,7 +110,7 @@ export const SCENES = {
     playUntil(match, [pilot({ idle: true }), pilot({ range: 85, button: 'light' })], (m) => hurt(m, 0, 0.8));
     playUntil(match, [pilot({ range: 80, button: 'light' }), pilot({ idle: true })], (m) => hurt(m, 1, 0.7));
     // P1's jab swings short of P2, who answers with the heavy from outside its reach.
-    const events = playUntil(match, [pilot({ range: 150, button: 'light' }), pilot({ range: 150, button: 'heavy' })],
+    const events = playUntil(match, [pilot({ range: 165, button: 'light' }), pilot({ range: 160, button: 'heavy' })],
       (m, ev) => ev.some((e) => e.type === 'hit' && e.attacker === 1 && e.move === 'heavy'));
     flow.adopt(SCREEN_MATCH, match, [...events, ...hold(match, 2)]);
   },

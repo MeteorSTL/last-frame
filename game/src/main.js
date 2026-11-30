@@ -37,7 +37,9 @@ function announce() {
   const { app } = flow;
   let text = app.screen;
   if (app.match && app.screen === SCREEN_MATCH) text = `round ${app.match.round} ${app.match.phase}`;
-  if (app.screen === SCREEN_RESULT && app.match) text = `player ${app.match.matchWinner + 1} wins the match`;
+  if (app.screen === SCREEN_RESULT && app.match) {
+    text = app.match.matchWinner === null ? 'the match is a draw' : `player ${app.match.matchWinner + 1} wins the match`;
+  }
   if (text !== lastAnnounced) {
     lastAnnounced = text;
     statusLine.textContent = text;
