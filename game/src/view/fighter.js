@@ -1118,9 +1118,9 @@ function drawKnockdownFighter(ctx, profile, stateFrame, hitFlash, t) {
   // Dynamic reeling knockback pose (distinct from flat KO) so launched fighters read clearly even near the attacker
   const isAnvil = profile.id === 'anvil';
   const settle = clamp((stateFrame || 0) / 14, 0, 1);
-  const offsetX = lerp(-42, -26, settle);
-  const offsetY = lerp(-56, -24, settle);
-  const tilt = lerp(-0.88, -1.24, settle);
+  const offsetX = lerp(-72, -44, settle);
+  const offsetY = lerp(-62, -26, settle);
+  const tilt = lerp(-0.92, -1.24, settle);
   const outline = hitFlash ? '#fff2e0' : STAGE_COLORS.ink;
 
   ctx.save();

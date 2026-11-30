@@ -76,7 +76,7 @@ function finishRoundPresentation(match, events) {
 function stepFight(match, input, events) {
   const [a, b] = match.fighters;
   const previousLeft = a.x === b.x ? Number(a.facing === -1) : Number(a.x > b.x);
-  for (const fighter of match.fighters) stepFighter(fighter, input?.[fighter.index], events);
+  for (const fighter of match.fighters) stepFighter(fighter, input?.[fighter.index], match.frame, events);
   separateFighters(match.fighters, previousLeft);
   syncBoxes(a, b);
   syncBoxes(b, a);
@@ -94,7 +94,7 @@ export function stepMatch(match, input) {
   match.frame++;
 
   if (match.phase === 'fight') {
-    for (const fighter of match.fighters) captureInput(fighter, input?.[fighter.index]);
+    for (const fighter of match.fighters) captureInput(fighter, input?.[fighter.index], match.frame);
   }
   if (match.hitstop > 0) {
     match.hitstop--;

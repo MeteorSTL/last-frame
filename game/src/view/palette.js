@@ -30,6 +30,8 @@ export const STAGE_COLORS = {
   parryCore: '#fff9dc',
   parryGold: '#ffcf4d',
   parryCyan: '#6bf6ff',
+  throwCore: '#f8d4ff',
+  throwViolet: '#d946ff',
 };
 
 export const FIGHTER_PROFILES = {
@@ -55,6 +57,7 @@ export const FIGHTER_PROFILES = {
       light: 'SNAP CUT',
       heavy: 'CRESCENT SWEEP',
       special: 'FLASH SPLICE',
+      throw: 'SPLICE THROW',
     },
   },
   anvil: {
@@ -79,6 +82,7 @@ export const FIGHTER_PROFILES = {
       light: 'PISTON JAB',
       heavy: 'CHAIN BREAKER',
       special: 'FORGE SLAM',
+      throw: 'PRESS SLAM',
     },
   },
 };
@@ -118,6 +122,9 @@ export function classifyMoveKind(move) {
     .join(' ')
     .toLowerCase();
 
+  if (raw.includes('throw') || raw.includes('grab')) {
+    return 'throw';
+  }
   if (raw.includes('special') || raw.includes('super') || raw.includes('ex')) {
     return 'special';
   }

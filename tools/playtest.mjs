@@ -77,6 +77,7 @@ try {
   const later = await state();
   check('blur releases held keys', afterBlur.f[0].x === later.f[0].x, `x ${afterBlur.f[0].x} -> ${later.f[0].x}`);
   check('blur pauses the match', later.paused === true);
+  await snap('2b-paused');
   await page.keyUp('KeyA');
   await page.tap('Escape');
   s = await waitFor((x) => x.paused === false, 1000);

@@ -3,7 +3,9 @@ export const STAGE_LEFT = 60;
 export const STAGE_RIGHT = 1220;
 
 const GRAVITY = 0.88;
-const BUFFER_FRAMES = 8;
+const ATTACK_BUFFER_FRAMES = 6;
+const JUMP_BUFFER_FRAMES = 8;
+const THROW_CHORD_FRAMES = 2;
 const PUSHBOX_HEIGHT = 96;
 const ACTION_PRIORITY = ['special', 'heavy', 'light', 'up'];
 
@@ -16,7 +18,7 @@ export function createFighter(def, index) {
     hp: def.maxHp, maxHp: def.maxHp, meter: 0, maxMeter: def.maxMeter,
     state: 'idle', stateFrame: 0, move: null, hurtbox: null, hitbox: null, comboCount: 0,
     _def: def, _stun: 0, _guardAge: Infinity, _guardQueued: false,
-    _action: null, _actionTime: 0,
+    _action: null, _actionTime: 0, _actionReadyFrame: 0, _throwChordUntil: -1,
   };
   syncBoxes(fighter);
   return fighter;
@@ -28,13 +30,27 @@ export function setState(fighter, state) {
   fighter.stateFrame = 0;
 }
 
-export function captureInput(fighter, input) {
-  const action = ACTION_PRIORITY.find((key) => input?.pressed?.[key]);
+function readAction(fighter, input, frame) {
+  const pressed = input?.pressed;
+  if (!pressed) return null;
+  const chord = input.chords && frame <= fighter._throwChordUntil &&
+    ((fighter._action === 'light' && pressed.heavy) || (fighter._action === 'heavy' && pressed.light));
+  if (pressed.throw || (pressed.light && pressed.heavy) || chord) return 'throw';
+  return ACTION_PRIORITY.find((key) => pressed[key]);
+}
+
+export function captureInput(fighter, input, frame) {
+  const action = readAction(fighter, input, frame);
   // Meter earned later in this step must not activate an earlier special press.
   const hasMeter = action !== 'special' || fighter.meter >= fighter._def.moves.special.cost;
   if (action && hasMeter) {
+    const chordKey = input.chords && (action === 'light' || action === 'heavy');
+    const actionLocked = fighter.move || fighter._stun > 0 || !fighter.onGround;
     fighter._action = action;
-    fighter._actionTime = BUFFER_FRAMES;
+    fighter._actionTime = action === 'up' ? JUMP_BUFFER_FRAMES : ATTACK_BUFFER_FRAMES + 1;
+    fighter._throwChordUntil = chordKey ? frame + THROW_CHORD_FRAMES : -1;
+    // An attack held by recovery, stun, or a landing is ready on the first free step.
+    fighter._actionReadyFrame = chordKey && !actionLocked ? fighter._throwChordUntil : frame;
   }
   if (input?.held?.down) fighter._guardQueued ||= Boolean(input.pressed?.down);
   else fighter._guardQueued = false;
@@ -43,6 +59,7 @@ export function captureInput(fighter, input) {
 function clearAction(fighter) {
   fighter._action = null;
   fighter._actionTime = 0;
+  fighter._throwChordUntil = -1;
 }
 
 function startMove(fighter, def, events, chained = false) {
@@ -56,7 +73,7 @@ function startMove(fighter, def, events, chained = false) {
   events.push({ type: 'move', player: fighter.index, move: def.id });
 }
 
-function advanceMove(fighter, events) {
+function advanceMove(fighter, action, events) {
   const move = fighter.move;
   const { startup, active, recovery } = move.def;
   const recoveryStart = startup + active + 1;
@@ -66,7 +83,7 @@ function advanceMove(fighter, events) {
   }
 
   if (move.id === 'light' && !move.chained && fighter.comboCount === 1 &&
-      move.frame >= recoveryStart + 2 && fighter._action === 'light') {
+      move.frame >= recoveryStart + 2 && action === 'light') {
     startMove(fighter, move.def, events, true);
     return true;
   }
@@ -93,23 +110,24 @@ export function react(fighter, state, frames, velocity) {
   fighter.vx = velocity;
 }
 
-export function stepFighter(fighter, input, events) {
+export function stepFighter(fighter, input, frame, events) {
   const held = input?.held ?? {};
+  const action = frame >= fighter._actionReadyFrame ? fighter._action : null;
   fighter.stateFrame++;
   fighter._guardAge = held.down ? (fighter._guardQueued ? 0 : fighter._guardAge + 1) : Infinity;
   fighter._guardQueued = false;
-  updateAction(fighter, held, events);
+  updateAction(fighter, held, action, events);
   integratePosition(fighter, events);
   if (fighter._actionTime > 0 && --fighter._actionTime === 0) clearAction(fighter);
 }
 
-function updateAction(fighter, held, events) {
+function updateAction(fighter, held, action, events) {
   if (fighter._stun > 0) {
     fighter._stun--;
     fighter.vx *= 0.86;
     if (fighter._stun > 0) return;
   }
-  if (fighter.move && advanceMove(fighter, events)) return;
+  if (fighter.move && advanceMove(fighter, action, events)) return;
 
   const direction = Number(Boolean(held.right)) - Number(Boolean(held.left));
   if (!fighter.onGround) {
@@ -122,7 +140,7 @@ function updateAction(fighter, held, events) {
     fighter.vx = 0;
     return;
   }
-  if (fighter._action === 'up') {
+  if (action === 'up') {
     clearAction(fighter);
     setState(fighter, 'jump');
     fighter.onGround = false;
@@ -132,7 +150,7 @@ function updateAction(fighter, held, events) {
     return;
   }
 
-  const def = fighter._def.moves[fighter._action];
+  const def = fighter._def.moves[action];
   if (def) {
     if (fighter.meter >= def.cost) {
       startMove(fighter, def, events);

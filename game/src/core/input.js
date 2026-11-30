@@ -55,7 +55,7 @@ export function createInput(target) {
   return {
     sample() {
       return edges.map((edge, player) => {
-        const snapshot = { held: {}, pressed: {} };
+        const snapshot = { held: {}, pressed: {}, chords: true };
         for (const action of ACTIONS) {
           snapshot.held[action] = held(player, action);
           snapshot.pressed[action] = edge.has(action);

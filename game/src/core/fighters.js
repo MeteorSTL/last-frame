@@ -2,10 +2,16 @@ function move(id, data) {
   return Object.freeze({ id, cost: 0, lunge: 0, ...data });
 }
 
+const standingThrow = move('throw', {
+  startup: 4, active: 2, recovery: 24, reach: 75, top: 116, height: 66,
+  damage: 16, chip: 0, hitstun: 30, blockstun: 0, hitstop: 8, knockback: 9,
+});
+
 const kestrel = Object.freeze({
   id: 'kestrel', name: 'KESTREL', maxHp: 100, maxMeter: 100,
   speed: 7.2, jumpSpeed: 15.6, width: 54, height: 148,
   moves: Object.freeze({
+    throw: standingThrow,
     light: move('light', {
       startup: 4, active: 3, recovery: 12, reach: 82, top: 114, height: 48,
       damage: 9, chip: 1, hitstun: 14, blockstun: 8, hitstop: 6, knockback: 2.1,
@@ -26,6 +32,7 @@ const anvil = Object.freeze({
   id: 'anvil', name: 'ANVIL', maxHp: 100, maxMeter: 100,
   speed: 5.9, jumpSpeed: 14.9, width: 66, height: 159,
   moves: Object.freeze({
+    throw: standingThrow,
     light: move('light', {
       startup: 5, active: 3, recovery: 13, reach: 91, top: 117, height: 54,
       damage: 10, chip: 1, hitstun: 15, blockstun: 8, hitstop: 6, knockback: 2.2,
