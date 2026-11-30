@@ -94,7 +94,8 @@ export function createApp({ audio }) {
   function stepMatchScreen(frame) {
     if (app.paused) return;
     const events = stepMatch(app.match, frame);
-    app.events = events;
+    // Events pile up until the next draw takes them, so a fast display never sees one twice.
+    app.events.push(...events);
     for (const event of events) audio.play(event);
     if (app.match.phase === 'matchEnd' && app.match.phaseFrame > 150) show(SCREEN_RESULT);
   }
@@ -148,5 +149,12 @@ export function createApp({ audio }) {
     show(screen);
   }
 
-  return { app, step, onSystemKey, onPointerMove, onClick, startMatch, adopt, show };
+  /** The events stepped since the last draw, handed over once. */
+  function takeEvents() {
+    const events = app.events;
+    app.events = [];
+    return events;
+  }
+
+  return { app, step, onSystemKey, onPointerMove, onClick, startMatch, adopt, show, takeEvents };
 }
