@@ -118,6 +118,21 @@ try {
   check('F+G throws a guarding P2', s.f[1].hp < beforeThrow.f[1].hp, `P2 hp ${beforeThrow.f[1].hp} -> ${s.f[1].hp}, state ${s.f[1].state}`);
   await sleep(900);
 
+  // Jump-in: P1 jumps toward P2 and swings in the air.
+  await sleep(600);
+  const beforeAir = await state();
+  await page.keyDown('KeyD');
+  await page.tap('KeyW', 40);
+  await sleep(140);
+  await page.tap('KeyF', 40);
+  await sleep(120);
+  await snap('3c-air');
+  await page.keyUp('KeyD');
+  await sleep(500);
+  s = await state();
+  check('P1 jump-in air attack lands', s.f[1].hp < beforeAir.f[1].hp, `P2 hp ${beforeAir.f[1].hp} -> ${s.f[1].hp}`);
+  await sleep(600);
+
   // P1 presses until the round ends; P2 stands still.
   const round = s.round;
   for (let i = 0; i < 200; i += 1) {

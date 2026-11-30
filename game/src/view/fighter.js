@@ -103,6 +103,7 @@ function computeVisualReach(fighter, move, moveKind, profile) {
     }
   }
   if (moveKind === 'throw') return 78;
+  if (moveKind === 'air') return profile.id === 'anvil' ? 110 : 98;
   if (profile.id === 'anvil') {
     if (moveKind === 'special') return 188;
     if (moveKind === 'heavy') return 166;
@@ -206,22 +207,31 @@ function drawKestrelBody(ctx, p) {
     leadLegX = 22;
     trailLegX = -22;
   } else if (state === 'attack') {
+    const airborne = !p.onGround || moveKind === 'air';
+    if (airborne) {
+      leadFootY = -20;
+      trailFootY = -14;
+    }
     if (phase === 'startup') {
-      hipY = -66;
-      hipX = -12;
-      bodyLean = -0.18;
-      leadLegX = 18;
-      trailLegX = -30;
+      hipY = airborne ? -86 : -66;
+      hipX = -10;
+      bodyLean = airborne ? -0.14 : -0.18;
+      leadLegX = airborne ? 14 : 18;
+      trailLegX = airborne ? -26 : -30;
     } else if (phase === 'active') {
-      const lunge = moveKind === 'light' ? 8 : moveKind === 'throw' ? 14 : moveKind === 'heavy' ? 14 : 16;
-      hipY = moveKind === 'heavy' ? -64 : -68;
+      const lunge = moveKind === 'light' ? 8 : moveKind === 'air' ? 12 : moveKind === 'throw' ? 14 : moveKind === 'heavy' ? 14 : 16;
+      hipY = airborne ? -78 : moveKind === 'heavy' ? -64 : -68;
       hipX = lunge;
-      bodyLean = moveKind === 'light' ? 0.24 : moveKind === 'throw' ? 0.36 : 0.34;
-      leadLegX = lunge + 24;
-      trailLegX = -30;
+      bodyLean = airborne ? 0.36 : moveKind === 'light' ? 0.24 : moveKind === 'throw' ? 0.36 : 0.34;
+      leadLegX = airborne ? 26 : lunge + 24;
+      trailLegX = airborne ? -28 : -30;
+      if (airborne) {
+        leadFootY = -12;
+        trailFootY = -28;
+      }
     } else {
       // Recovery follow-through
-      hipY = -66;
+      hipY = airborne ? -80 : -66;
       hipX = moveKind === 'throw' ? 12 : 6;
       bodyLean = moveKind === 'throw' ? 0.32 : 0.18;
       leadLegX = 24;
@@ -393,6 +403,8 @@ function drawKestrelBody(ctx, p) {
   } else if (state === 'attack' && phase === 'active') {
     if (moveKind === 'throw') {
       drawThrowGrabArc(ctx, shoulderX, shoulderY, reachPx);
+    } else if (moveKind === 'air') {
+      drawKestrelAirSlashArc(ctx, shoulderX, shoulderY, reachPx, profile);
     } else {
       drawKestrelSlashArc(ctx, shoulderX, shoulderY, reachPx, moveKind, profile, stateFrame);
     }
@@ -444,12 +456,19 @@ function computeKestrelFrontHand(sx, sy, state, phase, moveKind, reachPx, stateF
   }
   if (state === 'attack') {
     if (phase === 'startup') {
+      if (moveKind === 'air') {
+        return { elbowX: sx - 12, elbowY: sy - 22, x: sx - 26, y: sy - 42, angle: -2.1 };
+      }
       if (moveKind === 'throw') {
         return { elbowX: sx + 14, elbowY: sy + 6, x: sx + 34, y: sy - 4, angle: -0.35 };
       }
       return { elbowX: sx - 20, elbowY: sy + 10, x: sx - 38, y: sy - 12, angle: -2.6 };
     }
     if (phase === 'active') {
+      if (moveKind === 'air') {
+        const ext = clamp(reachPx - 36, 48, 66);
+        return { elbowX: sx + ext * 0.45, elbowY: sy + 16, x: sx + ext, y: sy + 36, angle: 0.78 };
+      }
       if (moveKind === 'throw') {
         const ext = clamp(reachPx - 20, 44, 62);
         return { elbowX: sx + ext * 0.55, elbowY: sy - 10, x: sx + ext, y: sy - 14, angle: -0.5 };
@@ -525,6 +544,42 @@ function drawCrescentBlade(ctx, x, y, angle, length, profile, glowing) {
   ctx.quadraticCurveTo(length * 0.56, -13, length, -2);
   ctx.stroke();
 
+  ctx.restore();
+}
+
+function drawKestrelAirSlashArc(ctx, sx, sy, reachPx, profile) {
+  // Steep diagonal downward air slash aimed into the front-lower hitbox
+  ctx.save();
+  const radius = clamp(reachPx * 0.96, 78, 128);
+  const cx = sx + 14;
+  const cy = sy + 24;
+
+  const grad = ctx.createRadialGradient(cx, cy, radius * 0.34, cx, cy, radius);
+  grad.addColorStop(0, 'rgba(34, 230, 255, 0)');
+  grad.addColorStop(0.62, 'rgba(34, 230, 255, 0.58)');
+  grad.addColorStop(0.88, 'rgba(225, 253, 255, 0.95)');
+  grad.addColorStop(1, 'rgba(34, 230, 255, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, -0.35, 1.38);
+  ctx.arc(cx - 12, cy - 10, radius * 0.66, 1.38, -0.35, true);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#e8feff';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.9, -0.25, 1.28);
+  ctx.stroke();
+
+  // Secondary sharp dive-cut wind trail
+  ctx.strokeStyle = profile.accent;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(cx + 8, cy - 34);
+  ctx.lineTo(cx + radius * 0.82, cy + radius * 0.65);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -619,21 +674,30 @@ function drawAnvilBody(ctx, p) {
     hipY = -82 + breath * 0.5;
     bodyLean = -0.04;
   } else if (state === 'attack') {
+    const airborne = !p.onGround || moveKind === 'air';
+    if (airborne) {
+      leadFootY = -18;
+      trailFootY = -14;
+    }
     if (phase === 'startup') {
-      hipY = -74;
-      hipX = -16;
-      bodyLean = -0.24;
-      leadLegX = 22;
-      trailLegX = -36;
+      hipY = airborne ? -90 : -74;
+      hipX = -14;
+      bodyLean = airborne ? -0.18 : -0.24;
+      leadLegX = airborne ? 18 : 22;
+      trailLegX = airborne ? -28 : -36;
     } else if (phase === 'active') {
-      const lunge = moveKind === 'light' ? 6 : moveKind === 'throw' ? 12 : moveKind === 'heavy' ? 12 : 16;
-      hipY = moveKind === 'special' ? -70 : -74;
+      const lunge = moveKind === 'light' ? 6 : moveKind === 'air' ? 10 : moveKind === 'throw' ? 12 : moveKind === 'heavy' ? 12 : 16;
+      hipY = airborne ? -84 : moveKind === 'special' ? -70 : -74;
       hipX = lunge;
-      bodyLean = moveKind === 'light' ? 0.18 : moveKind === 'throw' ? 0.3 : 0.26;
-      leadLegX = lunge + 28;
-      trailLegX = -32;
+      bodyLean = airborne ? 0.3 : moveKind === 'light' ? 0.18 : moveKind === 'throw' ? 0.3 : 0.26;
+      leadLegX = airborne ? 26 : lunge + 28;
+      trailLegX = airborne ? -28 : -32;
+      if (airborne) {
+        leadFootY = -10;
+        trailFootY = -26;
+      }
     } else {
-      hipY = -72;
+      hipY = airborne ? -84 : -72;
       hipX = moveKind === 'throw' ? 12 : 8;
       bodyLean = moveKind === 'throw' ? 0.26 : 0.16;
       leadLegX = 28;
@@ -839,7 +903,15 @@ function drawAnvilWeaponAndArm(ctx, p) {
     glowing = true;
   } else if (state === 'attack') {
     if (phase === 'startup') {
-      if (moveKind === 'throw') {
+      if (moveKind === 'air') {
+        // Overhead mid-air hammer hoist telegraph
+        handX = sx - 8;
+        handY = sy - 38;
+        hammerX = sx - 24;
+        hammerY = sy - 68;
+        hammerAngle = -1.6;
+        glowing = true;
+      } else if (moveKind === 'throw') {
         // Two-handed reach-in clinch telegraph
         handX = sx + 38;
         handY = sy - 8;
@@ -857,7 +929,14 @@ function drawAnvilWeaponAndArm(ctx, p) {
       }
     } else if (phase === 'active') {
       glowing = true;
-      if (moveKind === 'throw') {
+      if (moveKind === 'air') {
+        // Overhead downward meteor hammer slam into front-below hitbox
+        handX = sx + clamp(reachPx * 0.56, 44, 62);
+        handY = sy + 28;
+        hammerX = Math.max(sx + 68, reachPx - 14);
+        hammerY = sy + 56;
+        hammerAngle = 0.85;
+      } else if (moveKind === 'throw') {
         handX = sx + clamp(reachPx - 14, 52, 68);
         handY = sy - 10;
         hammerX = sx - 12;
@@ -931,14 +1010,16 @@ function drawAnvilWeaponAndArm(ctx, p) {
   }
 
   // Massive Forge Hammer / Wrecking Mace Head
-  drawHammerHead(ctx, hammerX, hammerY, hammerAngle, profile, outlineColor, glowing, moveKind === 'heavy' || moveKind === 'special');
+  drawHammerHead(ctx, hammerX, hammerY, hammerAngle, profile, outlineColor, glowing, moveKind === 'heavy' || moveKind === 'special' || moveKind === 'air');
 
-  // Startup charge or active molten sweep / violet guard-break grab arc
+  // Startup charge or active molten sweep / violet guard-break grab / aerial smash arc
   if (state === 'attack' && phase === 'startup') {
     drawStartupGlint(ctx, moveKind === 'throw' ? handX : hammerX, moveKind === 'throw' ? handY : hammerY, moveKind === 'throw' ? STAGE_COLORS.throwViolet : profile.trim, moveKind);
   } else if (state === 'attack' && phase === 'active') {
     if (moveKind === 'throw') {
       drawThrowGrabArc(ctx, sx, sy, reachPx);
+    } else if (moveKind === 'air') {
+      drawAnvilAirSmashArc(ctx, sx, sy, hammerX, hammerY, profile);
     } else {
       drawAnvilImpactTrail(ctx, sx, sy, hammerX, hammerY, moveKind, profile, t);
     }
@@ -1011,6 +1092,42 @@ function drawHammerHead(ctx, x, y, angle, profile, outlineColor, glowing, bigMod
   ctx.beginPath();
   ctx.arc(-w * 0.05, 0, bigMode ? 8 : 5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawAnvilAirSmashArc(ctx, sx, sy, hx, hy, profile) {
+  // Overhead molten arc sweeping steeply down into front-below hitbox
+  ctx.save();
+  const radius = Math.max(82, Math.hypot(hx - sx, hy - sy) + 22);
+  const cx = sx + 8;
+  const cy = sy + 12;
+
+  const grad = ctx.createRadialGradient(cx, cy, radius * 0.35, cx, cy, radius);
+  grad.addColorStop(0, 'rgba(255, 94, 43, 0)');
+  grad.addColorStop(0.58, 'rgba(255, 94, 43, 0.62)');
+  grad.addColorStop(0.88, 'rgba(255, 224, 128, 0.94)');
+  grad.addColorStop(1, 'rgba(255, 94, 43, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, -1.15, 1.02);
+  ctx.arc(cx - 10, cy - 6, radius * 0.62, 1.02, -1.15, true);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#fff0b8';
+  ctx.lineWidth = 4.8;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.9, -1.0, 0.92);
+  ctx.stroke();
+
+  // Glowing impact cone under descending hammer head
+  ctx.strokeStyle = profile.trim;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(hx - 14, hy + 18);
+  ctx.lineTo(hx + 22, hy + 24);
   ctx.stroke();
   ctx.restore();
 }

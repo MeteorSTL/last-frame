@@ -421,7 +421,7 @@ test('a light pressed in the last six airborne steps begins on the first grounde
   until(probe, (match) => match.fighters[0].onGround);
   const remainingAirFrames = probe.frame - jumpFrame;
 
-  for (const lead of [1, 6, 7]) {
+  for (const lead of [1, 6]) {
     const match = startFight();
     const { key, input } = keyboard();
     attack(match, 0, 'up');
@@ -430,11 +430,151 @@ test('a light pressed in the last six airborne steps begins on the first grounde
     const airborne = [];
     for (let step = 0; step < lead; step++) airborne.push(...stepMatch(match, input.sample()));
     assert.deepEqual(airborne, [{ type: 'land', player: 0 }]);
-    const grounded = stepMatch(match, input.sample());
-    if (lead <= 6) assert.deepEqual(grounded, [{ type: 'move', player: 0, move: 'light' }]);
-    else assert.deepEqual(grounded, []);
+    assert.deepEqual(stepMatch(match, input.sample()), [{ type: 'move', player: 0, move: 'light' }]);
     input.dispose();
   }
+});
+
+test('Kestrel and Anvil can jump in and hit on the sixth air-attack frame', () => {
+  for (const index of [0, 1]) {
+    const match = startFight();
+    setGap(match, 165);
+    const attacker = match.fighters[index];
+    const defender = match.fighters[1 - index];
+    const toward = index === 0 ? 'right' : 'left';
+    const drift = inputFor(index, { held: [toward] });
+    stepMatch(match, inputFor(index, { held: [toward], pressed: ['up'] }));
+    advance(match, 7, drift);
+    const key = index === 0 ? 'light' : 'heavy';
+    const [move] = stepMatch(match, inputFor(index, { held: [toward], pressed: [key] }));
+    const air = FIGHTERS[index].moves.air;
+    assert.deepEqual(move, { type: 'move', player: index, move: 'air' });
+    assert.deepEqual(advance(match, 4, drift), []);
+    const [hit] = stepMatch(match, drift);
+    assert.equal(attacker.onGround, false);
+    assert.equal(attacker.move.frame, 6);
+    assert.equal(attacker.hitbox.y, attacker.y - air.top);
+    assert.ok(attacker.hitbox.y + attacker.hitbox.h > attacker.y);
+    assert.equal(hit.type, 'hit');
+    assert.equal(hit.attacker, index);
+    assert.equal(hit.move, 'air');
+    assert.equal(hit.damage, air.damage);
+    assert.equal(defender.hp, defender.maxHp - air.damage);
+    const contacts = advance(match, 15, drift).filter(({ type }) => type === 'hit');
+    assert.deepEqual(contacts, []);
+  }
+});
+
+test('a standing guard blocks either air attack and a fresh guard parries it', () => {
+  for (const index of [0, 1]) {
+    const target = 1 - index;
+    for (const kind of ['block', 'parry']) {
+      const match = startFight();
+      setGap(match, 110);
+      const defense = kind === 'block' ? { held: ['down'] } : {};
+      const heldGuard = inputFor(target, defense);
+      const jump = inputFor(target, defense);
+      jump[index] = player({ pressed: ['up'] });
+      stepMatch(match, jump);
+      advance(match, 7, heldGuard);
+      const attackFrame = inputFor(target, defense);
+      attackFrame[index] = player({ pressed: ['heavy'] });
+      stepMatch(match, attackFrame);
+      advance(match, FIGHTERS[index].moves.air.startup - 1, heldGuard);
+      const finalGuard = kind === 'parry' ? { held: ['down'], pressed: ['down'] } : defense;
+      const [contact] = stepMatch(match, inputFor(target, finalGuard));
+      assert.equal(contact.type, kind);
+      assert.equal(contact.move, 'air');
+      assert.equal(contact.damage, kind === 'parry' ? 0 : FIGHTERS[index].moves.air.chip);
+      assert.equal(match.fighters[target].hp, 100 - contact.damage);
+      assert.equal(match.fighters[index].onGround, false);
+      if (kind === 'parry') {
+        assert.equal(match.fighters[index].move, null);
+        assert.equal(match.fighters[index].state, 'hitstun');
+        assert.equal(match.hitstop, 18);
+      } else assert.equal(match.fighters[target].state, 'blockstun');
+    }
+  }
+});
+
+test('both ground heavies can interrupt an airborne attack before contact', () => {
+  for (const index of [0, 1]) {
+    const target = 1 - index;
+    const match = startFight();
+    setGap(match, 110);
+    const heavy = FIGHTERS[index].moves.heavy;
+    attack(match, index, 'heavy');
+    advance(match, heavy.startup - 10);
+    attack(match, target, 'up');
+    advance(match, 4);
+    assert.deepEqual(attack(match, target, 'light'), [{ type: 'move', player: target, move: 'air' }]);
+    const [hit] = until(match, () => match.hitstop > 0);
+    const airborne = match.fighters[target];
+    assert.equal(hit.type, 'hit');
+    assert.equal(hit.move, 'heavy');
+    assert.equal(hit.attacker, index);
+    assert.equal(hit.counter, true);
+    assert.equal(airborne.onGround, false);
+    assert.equal(airborne.state, 'hitstun');
+    assert.equal(airborne.move, null);
+    assert.equal(airborne.hitbox, null);
+    assert.equal(airborne.hp, airborne.maxHp - heavy.damage);
+    assert.equal(match.fighters[index].hp, 100);
+  }
+});
+
+test('a jump can start only one air attack and the following jump gets another', () => {
+  const match = startFight();
+  const fighter = match.fighters[0];
+  attack(match, 0, 'up');
+  assert.deepEqual(attack(match, 0, 'light'), [{ type: 'move', player: 0, move: 'air' }]);
+  assert.deepEqual(until(match, () => fighter.move === null), [{ type: 'whiff', player: 0, move: 'air' }]);
+  assert.equal(fighter.onGround, false);
+  assert.deepEqual(attack(match, 0, 'heavy'), []);
+  assert.deepEqual(until(match, () => fighter.onGround), [{ type: 'land', player: 0 }]);
+  assert.deepEqual(attack(match, 0, 'up'), [{ type: 'jump', player: 0 }]);
+  assert.deepEqual(attack(match, 0, 'heavy'), [{ type: 'move', player: 0, move: 'air' }]);
+});
+
+test('landing cancels a live air attack and leaves six locked steps before a buffered response', () => {
+  const match = startFight();
+  const fighter = match.fighters[0];
+  attack(match, 0, 'up');
+  advance(match, 25);
+  assert.deepEqual(attack(match, 0, 'heavy'), [{ type: 'move', player: 0, move: 'air' }]);
+  assert.deepEqual(until(match, () => fighter.onGround), [
+    { type: 'whiff', player: 0, move: 'air' }, { type: 'land', player: 0 },
+  ]);
+  assert.equal(fighter.move, null);
+  assert.equal(fighter.hitbox, null);
+  const x = fighter.x;
+  assert.deepEqual(stepMatch(match, frame({ held: ['right'], pressed: ['light'] })), []);
+  assert.deepEqual(advance(match, 5, frame({ held: ['right'] })), []);
+  assert.equal(fighter.x, x);
+  assert.deepEqual(stepMatch(match), [{ type: 'move', player: 0, move: 'light' }]);
+});
+
+test('an airborne round winner settles onto the stage after the knockout freeze', () => {
+  const match = startFight();
+  setGap(match, 165);
+  const [attacker, defender] = match.fighters;
+  defender.hp = 1;
+  const drift = frame({ held: ['right'] });
+  stepMatch(match, frame({ held: ['right'], pressed: ['up'] }));
+  advance(match, 7, drift);
+  stepMatch(match, frame({ held: ['right'], pressed: ['light'] }));
+  const finish = until(match, () => match.phase === 'roundEnd', drift);
+  assert.ok(finish.some(({ type, move }) => type === 'hit' && move === 'air'));
+  assert.equal(match.roundWinner, 0);
+  assert.equal(attacker.state, 'win');
+  assert.equal(attacker.onGround, false);
+  assert.ok(defender.x - attacker.x < 100);
+  const settled = until(match, () => attacker.onGround, frame({ pressed: ['heavy'] }));
+  assert.deepEqual(settled, [{ type: 'land', player: 0 }]);
+  assert.equal(attacker.y, GROUND_Y);
+  assert.equal(attacker.state, 'win');
+  assert.equal(defender.hp, 0);
+  assert.ok(defender.x - attacker.x >= 100 - 0.0001);
 });
 
 test('throw hits on frame five at body contact, ignores fresh guard, and pushes into knockdown', () => {

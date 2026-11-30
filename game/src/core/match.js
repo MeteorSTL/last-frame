@@ -1,5 +1,7 @@
 import { FIGHTERS } from './fighters.js';
-import { captureInput, createFighter, separateFighters, setState, stepFighter, syncBoxes } from './fighter.js';
+import {
+  captureInput, createFighter, separateFighters, setState, stepFighter, stepFinishedFighter, syncBoxes,
+} from './fighter.js';
 import { resolveCombat } from './combat.js';
 
 const INTRO_FRAMES = 90;
@@ -73,9 +75,13 @@ function finishRoundPresentation(match, events) {
   events.push({ type: 'roundIntro', player: null, round: match.round });
 }
 
+function leftFighterIndex([a, b]) {
+  return a.x === b.x ? Number(a.facing === -1) : Number(a.x > b.x);
+}
+
 function stepFight(match, input, events) {
   const [a, b] = match.fighters;
-  const previousLeft = a.x === b.x ? Number(a.facing === -1) : Number(a.x > b.x);
+  const previousLeft = leftFighterIndex(match.fighters);
   for (const fighter of match.fighters) stepFighter(fighter, input?.[fighter.index], match.frame, events);
   separateFighters(match.fighters, previousLeft);
   syncBoxes(a, b);
@@ -87,6 +93,16 @@ function stepFight(match, input, events) {
   else if (a.hp === 0 || b.hp === 0) endRound(match, a.hp === 0 ? 1 : 0, 'ko', events);
   else if (match.timer === 0) endRound(match, a.hp === b.hp ? -1 : Number(b.hp > a.hp), 'time', events);
   else if (match.timer === WARNING_TIME) events.push({ type: 'timeWarning', player: null });
+}
+
+function stepRoundPresentation(match, events) {
+  const settling = match.fighters.some((fighter) => !fighter.onGround);
+  for (const fighter of match.fighters) stepFinishedFighter(fighter, events);
+  if (settling) {
+    separateFighters(match.fighters, leftFighterIndex(match.fighters));
+    for (const fighter of match.fighters) syncBoxes(fighter);
+  }
+  if (match.phase === 'roundEnd' && match.phaseFrame >= ROUND_END_FRAMES) finishRoundPresentation(match, events);
 }
 
 export function stepMatch(match, input) {
@@ -111,8 +127,7 @@ export function stepMatch(match, input) {
       events.push({ type: 'fight', player: null });
     }
   } else {
-    for (const fighter of match.fighters) fighter.stateFrame++;
-    if (match.phase === 'roundEnd' && match.phaseFrame >= ROUND_END_FRAMES) finishRoundPresentation(match, events);
+    stepRoundPresentation(match, events);
   }
   return events;
 }

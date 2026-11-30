@@ -7,6 +7,7 @@ const ATTACK_BUFFER_FRAMES = 6;
 const JUMP_BUFFER_FRAMES = 8;
 const THROW_CHORD_FRAMES = 2;
 const PUSHBOX_HEIGHT = 90;
+const AIR_LANDING_LAG = 6;
 const ACTION_PRIORITY = ['special', 'heavy', 'light', 'up'];
 
 const clampX = (x) => Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, x));
@@ -18,6 +19,7 @@ export function createFighter(def, index) {
     hp: def.maxHp, maxHp: def.maxHp, meter: 0, maxMeter: def.maxMeter,
     state: 'idle', stateFrame: 0, move: null, hurtbox: null, hitbox: null, comboCount: 0,
     _def: def, _stun: 0, _guardAge: Infinity, _guardQueued: false,
+    _airAttackUsed: false, _landingLag: 0,
     _action: null, _actionTime: 0, _actionReadyFrame: 0, _throwChordUntil: -1, _keyboardReset: 0,
   };
   syncBoxes(fighter);
@@ -71,7 +73,7 @@ function clearAction(fighter) {
 
 function startMove(fighter, def, events, chained = false) {
   fighter.meter -= def.cost;
-  fighter.vx = 0;
+  if (fighter.onGround) fighter.vx = 0;
   fighter.state = 'attack';
   fighter.stateFrame = 0;
   fighter.move = { id: def.id, frame: 1, phase: 'startup', def, connected: false, chained };
@@ -102,8 +104,10 @@ function advanceMove(fighter, action, events) {
   if (move.frame >= recoveryStart) move.phase = 'recovery';
   else if (move.frame > startup) move.phase = 'active';
 
-  const lunging = move.def.lunge > 0 && move.frame >= startup - 2 && move.phase !== 'recovery';
-  fighter.vx = lunging ? fighter.facing * move.def.lunge : 0;
+  if (fighter.onGround) {
+    const lunging = move.def.lunge > 0 && move.frame >= startup - 2 && move.phase !== 'recovery';
+    fighter.vx = lunging ? fighter.facing * move.def.lunge : 0;
+  }
   return true;
 }
 
@@ -114,6 +118,7 @@ export function react(fighter, state, frames, velocity) {
   fighter.state = state;
   fighter.stateFrame = 0;
   fighter._stun = frames;
+  fighter._landingLag = 0;
   fighter.vx = velocity;
 }
 
@@ -134,12 +139,17 @@ function updateAction(fighter, held, action, events) {
     fighter.vx *= 0.86;
     if (fighter._stun > 0) return;
   }
-  if (fighter.move && advanceMove(fighter, action, events)) return;
+  if (fighter._landingLag > 0) {
+    fighter._landingLag--;
+    return;
+  }
 
   const direction = Number(Boolean(held.right)) - Number(Boolean(held.left));
+  if (!fighter.onGround) fighter.vx = direction * fighter._def.speed * 0.83 + fighter.vx * 0.15;
+  if (fighter.move && advanceMove(fighter, action, events)) return;
+
   if (!fighter.onGround) {
-    setState(fighter, 'jump');
-    fighter.vx = direction * fighter._def.speed * 0.83 + fighter.vx * 0.15;
+    updateAirAction(fighter, action, events);
     return;
   }
   if (held.down) {
@@ -151,6 +161,7 @@ function updateAction(fighter, held, action, events) {
     clearAction(fighter);
     setState(fighter, 'jump');
     fighter.onGround = false;
+    fighter._airAttackUsed = false;
     fighter.vx = direction * fighter._def.speed;
     fighter.vy = -fighter._def.jumpSpeed;
     events.push({ type: 'jump', player: fighter.index });
@@ -169,6 +180,21 @@ function updateAction(fighter, held, action, events) {
   setState(fighter, direction ? 'walk' : 'idle');
 }
 
+function updateAirAction(fighter, action, events) {
+  if ((action === 'light' || action === 'heavy') && !fighter._airAttackUsed) {
+    const air = fighter._def.moves.air;
+    const steps = air.startup + 1;
+    // Keep the grounded buffer when the move would land before it can hit.
+    const yAtContact = fighter.y + fighter.vy * steps + GRAVITY * steps * (steps - 1) / 2;
+    if (yAtContact < GROUND_Y) {
+      fighter._airAttackUsed = true;
+      startMove(fighter, air, events);
+      return;
+    }
+  }
+  setState(fighter, 'jump');
+}
+
 function integratePosition(fighter, events) {
   fighter.x = clampX(fighter.x + fighter.vx);
   if (fighter.onGround) return;
@@ -180,8 +206,23 @@ function integratePosition(fighter, events) {
   fighter.y = GROUND_Y;
   fighter.vy = 0;
   fighter.onGround = true;
+  const move = fighter.move;
+  if (move?.id === 'air') {
+    if (!move.connected && move.phase !== 'recovery') {
+      events.push({ type: 'whiff', player: fighter.index, move: move.id });
+    }
+    fighter.move = null;
+    fighter.vx = 0;
+    fighter._landingLag = AIR_LANDING_LAG;
+    setState(fighter, 'idle');
+  }
   if (fighter.state === 'jump') setState(fighter, 'idle');
   events.push({ type: 'land', player: fighter.index });
+}
+
+export function stepFinishedFighter(fighter, events) {
+  fighter.stateFrame++;
+  if (!fighter.onGround) integratePosition(fighter, events);
 }
 
 export function separateFighters(fighters, previousLeft) {

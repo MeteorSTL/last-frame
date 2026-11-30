@@ -12,6 +12,10 @@ const kestrel = Object.freeze({
   speed: 7.2, jumpSpeed: 15.6, width: 66, height: 148, pushHalfWidth: 46,
   moves: Object.freeze({
     throw: standingThrow,
+    air: move('air', {
+      startup: 5, active: 9, recovery: 12, reach: 94, top: 24, height: 91,
+      damage: 12, chip: 1, hitstun: 16, blockstun: 8, hitstop: 7, knockback: 3.1,
+    }),
     light: move('light', {
       startup: 4, active: 3, recovery: 12, reach: 82, top: 114, height: 48,
       damage: 9, chip: 1, hitstun: 14, blockstun: 8, hitstop: 6, knockback: 2.1,
@@ -33,6 +37,10 @@ const anvil = Object.freeze({
   speed: 5.9, jumpSpeed: 14.9, width: 78, height: 159, pushHalfWidth: 54,
   moves: Object.freeze({
     throw: standingThrow,
+    air: move('air', {
+      startup: 5, active: 10, recovery: 14, reach: 100, top: 16, height: 111,
+      damage: 13, chip: 1, hitstun: 18, blockstun: 9, hitstop: 8, knockback: 3.8,
+    }),
     light: move('light', {
       startup: 5, active: 3, recovery: 13, reach: 91, top: 117, height: 54,
       damage: 10, chip: 1, hitstun: 15, blockstun: 8, hitstop: 6, knockback: 2.2,

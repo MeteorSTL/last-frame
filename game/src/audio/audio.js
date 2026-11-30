@@ -152,10 +152,14 @@ export function createAudio() {
     const isHeavy = moveStr.includes('heavy') || (event.damage || 0) >= 14;
     const isSpecial = moveStr.includes('special');
     const isThrow = moveStr.includes('throw');
+    const isAir = moveStr.includes('air');
 
     switch (type) {
       case 'move':
-        if (isThrow) {
+        if (isAir) {
+          playTone(540, 175, 0.14, 'triangle', 0.2);
+          playNoise(0.13, 'bandpass', 2600, 680, 0.24);
+        } else if (isThrow) {
           playNoise(0.08, 'bandpass', 1500, 620, 0.2);
           playTone(340, 520, 0.08, 'triangle', 0.16);
         } else if (isSpecial) {
@@ -190,6 +194,10 @@ export function createAudio() {
           if (event.counter) {
             playTone(760, 1140, 0.16, 'triangle', 0.22, sfxGain, 0.03);
           }
+        } else if (isAir) {
+          playTone(170, 46, 0.16, 'sine', 0.46);
+          playTone(420, 130, 0.1, 'triangle', 0.2);
+          playNoise(0.12, 'bandpass', 2600, 650, 0.34);
         } else {
           playTone(190, 58, 0.12, 'sine', 0.4);
           playNoise(0.09, 'bandpass', 2400, 800, 0.3);
