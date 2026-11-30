@@ -38,7 +38,7 @@ const MENUS = {
   ],
 };
 
-export function createApp({ audio, view = null }) {
+export function createApp({ audio, view = null, resetInput = () => {} }) {
   const fighterIds = FIGHTERS.map((f) => f.id);
   const app = {
     screen: SCREEN_TITLE,
@@ -78,6 +78,8 @@ export function createApp({ audio, view = null }) {
   }
 
   function setPaused(paused) {
+    // Keys held across the pause menu never carry into the fight.
+    resetInput();
     app.paused = paused;
     app.ui.paused = paused;
     setMenu();
@@ -93,6 +95,7 @@ export function createApp({ audio, view = null }) {
     app.match = createMatch({ fighters: [app.ui.p1, app.ui.p2], roundsToWin: ROUNDS_TO_WIN, seed: Date.now() % 100000 });
     app.events = [];
     view?.reset?.();
+    resetInput();
     app.paused = false;
     app.ui.paused = false;
     show(SCREEN_MATCH);

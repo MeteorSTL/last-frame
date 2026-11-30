@@ -79,8 +79,14 @@ try {
   check('blur pauses the match', later.paused === true);
   await snap('2b-paused');
   await page.keyUp('KeyA');
+  // A key pressed inside the pause menu must not carry into the fight after resuming.
+  await page.keyDown('KeyD');
   await page.tap('Escape');
   s = await waitFor((x) => x.paused === false, 1000);
+  await sleep(300);
+  const resumed = await state();
+  await page.keyUp('KeyD');
+  check('keys held through the pause do not walk after resume', resumed.f[0].x === s.f[0].x, `x ${s.f[0].x} -> ${resumed.f[0].x}`);
 
   // Close in again and trade: P1 jabs, then P2 jabs.
   await page.keyDown('KeyD');

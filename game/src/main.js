@@ -17,7 +17,7 @@ const statusLine = document.getElementById('status');
 const view = createRenderer(canvas);
 const audio = createAudio();
 const input = createInput(window);
-const flow = createApp({ audio, view });
+const flow = createApp({ audio, view, resetInput: () => input.reset() });
 
 /** Draw whichever screen is up. */
 function drawScreen(t) {
