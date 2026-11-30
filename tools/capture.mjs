@@ -16,7 +16,7 @@ const MAX_BYTES = 262144;
 const SHOTS = [
   ['1-cover.jpg', 'heavy'],
   ['2-parry.jpg', 'parry'],
-  ['3-special.jpg', 'special'],
+  ['3-throw.jpg', 'throw'],
   ['4-winner.jpg', 'ko'],
 ];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css' };
