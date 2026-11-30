@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { createApp } from '../game/src/app.js';
 import { createInput } from '../game/src/core/input.js';
 import { FIGHTERS } from '../game/src/core/fighters.js';
 import { GROUND_Y, STAGE_LEFT, STAGE_RIGHT, react } from '../game/src/core/fighter.js';
@@ -523,6 +524,35 @@ test('both ground heavies can interrupt an airborne attack before contact', () =
   }
 });
 
+test('air and ground heavy trade when both reach active on the same step', () => {
+  for (const grounded of [0, 1]) {
+    const airborne = 1 - grounded;
+    const match = startFight();
+    setGap(match, 110);
+    const heavy = FIGHTERS[grounded].moves.heavy;
+    const air = FIGHTERS[airborne].moves.air;
+    attack(match, grounded, 'heavy');
+    advance(match, heavy.startup - air.startup - 7);
+    attack(match, airborne, 'up');
+    advance(match, 5);
+    attack(match, airborne, 'light');
+    assert.deepEqual(advance(match, air.startup - 1), []);
+    assert.equal(match.fighters[grounded].move.frame, heavy.startup);
+    assert.equal(match.fighters[airborne].move.frame, air.startup);
+
+    const hits = stepMatch(match);
+    assert.equal(hits.length, 2);
+    assert.ok(hits.every(({ type, counter }) => type === 'hit' && !counter));
+    assert.ok(hits.some(({ attacker, move, damage }) => attacker === grounded && move === 'heavy' && damage === heavy.damage));
+    assert.ok(hits.some(({ attacker, move, damage }) => attacker === airborne && move === 'air' && damage === air.damage));
+    assert.equal(match.fighters[grounded].hp, 100 - air.damage);
+    assert.equal(match.fighters[airborne].hp, 100 - heavy.damage);
+    assert.ok(match.fighters.every(({ move, hitbox, state }) => move === null && hitbox === null && state === 'hitstun'));
+    assert.equal(match.fighters[airborne].onGround, false);
+    assert.equal(match.hitstop, Math.max(heavy.hitstop, air.hitstop));
+  }
+});
+
 test('a jump can start only one air attack and the following jump gets another', () => {
   const match = startFight();
   const fighter = match.fighters[0];
@@ -631,19 +661,67 @@ test('throw whiffs outside hurtbox reach or against airborne, attacking, stunned
   }
 });
 
-test('a light strike beats a simultaneous throw for either character', () => {
+test('simultaneous throws both whiff and leave both fighters undamaged', () => {
+  const match = startFight();
+  setGap(match, 100);
+  const command = { pressed: ['light', 'heavy'] };
+  assert.deepEqual(stepMatch(match, frame(command, command)), [
+    { type: 'move', player: 0, move: 'throw' }, { type: 'move', player: 1, move: 'throw' },
+  ]);
+  assert.deepEqual(advance(match, 35), [
+    { type: 'whiff', player: 0, move: 'throw' }, { type: 'whiff', player: 1, move: 'throw' },
+  ]);
+  assert.deepEqual(match.fighters.map(({ hp, meter, state, move }) => [hp, meter, state, move]),
+    [[100, 0, 'idle', null], [100, 0, 'idle', null]]);
+  assert.equal(match.hitstop, 0);
+});
+
+test('a light beats a throw that goes active on the same step for either fighter', () => {
   for (const index of [0, 1]) {
     const match = startFight();
     setGap(match, 100);
-    const commands = inputFor(index, { pressed: ['light'] });
-    commands[1 - index] = player({ pressed: ['throw'] });
-    stepMatch(match, commands);
-    const [hit] = until(match, () => match.hitstop > 0);
+    const delay = FIGHTERS[index].moves.light.startup - FIGHTERS[1 - index].moves.throw.startup;
+    if (delay === 0) {
+      const commands = inputFor(index, { pressed: ['light'] });
+      commands[1 - index] = player({ pressed: ['throw'] });
+      stepMatch(match, commands);
+    } else {
+      attack(match, index, 'light');
+      advance(match, delay - 1);
+      attack(match, 1 - index, 'throw');
+    }
+    advance(match, FIGHTERS[index].moves.light.startup - delay - 1);
+    assert.ok(match.fighters.every(({ move }) => move.phase === 'startup' && move.frame === move.def.startup));
+    const [hit] = stepMatch(match);
     assert.equal(hit.type, 'hit');
     assert.equal(hit.move, 'light');
     assert.equal(hit.attacker, index);
     assert.equal(match.fighters[index].hp, 100);
     assert.equal(match.fighters[1 - index].move, null);
+  }
+});
+
+test('two-light chains preserve the pushbox gap in both corners', () => {
+  for (const index of [0, 1]) {
+    const match = startFight();
+    const [a, b] = match.fighters;
+    a.x = index === 0 ? STAGE_RIGHT - 100 : STAGE_LEFT;
+    b.x = a.x + 100;
+    const before = [a.x, b.x];
+    const attacker = match.fighters[index];
+    const defender = match.fighters[1 - index];
+    const light = FIGHTERS[index].moves.light;
+
+    attack(match, index, 'light');
+    until(match, () => attacker.comboCount === 1);
+    assert.deepEqual([a.x, b.x], before);
+    assert.deepEqual(attack(match, index, 'light'), []);
+    const chain = until(match, () => attacker.comboCount === 2);
+    assert.deepEqual(chain.map(({ type }) => type), ['move', 'hit']);
+    assert.equal(defender.hp, 100 - 2 * light.damage);
+    assert.deepEqual([a.x, b.x], before);
+    assert.deepEqual(advance(match, 60), []);
+    assert.deepEqual([a.x, b.x], before);
   }
 });
 
@@ -759,16 +837,22 @@ test('each player wins a best-of-three match and a rematch starts fresh', () => 
   }
 });
 
-test('simultaneous active attacks can trade for a double KO', () => {
-  const match = startFight({ fighters: ['kestrel', 'kestrel'] });
-  setGap(match, 78);
-  match.fighters.forEach((fighter) => { fighter.hp = 1; });
-  stepMatch(match, frame({ pressed: ['light'] }, { pressed: ['light'] }));
-  const events = until(match, (state) => state.phase === 'roundEnd');
-  assert.deepEqual(events.filter(({ type }) => type === 'hit').map(({ attacker }) => attacker), [0, 1]);
-  assert.deepEqual(events.at(-1), { type: 'roundEnd', player: -1, winner: -1, reason: 'double' });
-  assert.deepEqual(match.wins, [0, 0]);
-  assert.ok(match.fighters.every(({ state, hp }) => state === 'ko' && hp === 0));
+test('simultaneous lethal strikes are a double KO even on the last timer step', () => {
+  const light = FIGHTERS[0].moves.light;
+  for (const timer of [3600, light.startup + 1]) {
+    const match = startFight({ fighters: ['kestrel', 'kestrel'] });
+    setGap(match, 92);
+    match.timer = timer;
+    match.fighters.forEach((fighter) => { fighter.hp = 1; });
+    stepMatch(match, frame({ pressed: ['light'] }, { pressed: ['light'] }));
+    const events = until(match, (state) => state.phase === 'roundEnd');
+    assert.deepEqual(events.filter(({ type }) => type === 'hit').map(({ attacker }) => attacker), [0, 1]);
+    assert.deepEqual(events.filter(({ type }) => type === 'ko').map(({ loser }) => loser), [0, 1]);
+    assert.deepEqual(events.at(-1), { type: 'roundEnd', player: -1, winner: -1, reason: 'double' });
+    assert.deepEqual(match.wins, [0, 0]);
+    assert.ok(match.fighters.every(({ state, hp }) => state === 'ko' && hp === 0));
+    assert.equal(match.timer, timer - light.startup - 1);
+  }
 });
 
 test('time warning fires once and the fighter with more HP wins a timeout', () => {
@@ -780,6 +864,16 @@ test('time warning fires once and the fighter with more HP wins a timeout', () =
   assert.equal(events.at(-1).reason, 'time');
   assert.equal(match.timer, 0);
   assert.equal(match.roundWinner, 1);
+});
+
+test('a full timer ending at equal nonzero HP awards no round win', () => {
+  const match = startFight();
+  match.fighters.forEach((fighter) => { fighter.hp = 73; });
+  assert.deepEqual(advance(match, 3599), [{ type: 'timeWarning', player: null }]);
+  assert.equal(match.timer, 1);
+  assert.deepEqual(stepMatch(match), [{ type: 'roundEnd', player: -1, winner: -1, reason: 'time' }]);
+  assert.equal(match.timer, 0);
+  assert.deepEqual(match.wins, [0, 0]);
 });
 
 test('three consecutive timed draws end the match with the point lead or a draw', () => {
@@ -800,4 +894,73 @@ test('three consecutive timed draws end the match with the point lead or a draw'
     until(match, (state) => state.phase === 'matchEnd');
     assert.equal(match.matchWinner, hasLeader ? 0 : null);
   }
+});
+
+test('the app restart replaces an active match with fresh health, meter, timers and moves', () => {
+  const flow = createApp({ audio: { play() {} } });
+  flow.startMatch();
+  for (let step = 0; step < 120 && flow.app.match.phase === 'intro'; step++) flow.step(frame());
+  const previous = flow.app.match;
+  assert.equal(previous.phase, 'fight');
+  setGap(previous, 105);
+  flow.step(frame({ pressed: ['light'] }));
+  for (let step = 0; step < 4; step++) flow.step(frame());
+  assert.ok(previous.hitstop > 0);
+  assert.ok(previous.fighters.every(({ meter }) => meter > 0));
+  flow.onSystemKey('Escape');
+  assert.equal(flow.app.paused, true);
+  flow.onSystemKey('KeyR');
+
+  const fresh = flow.app.match;
+  assert.notEqual(fresh, previous);
+  assert.equal(flow.app.paused, false);
+  assert.equal(fresh.phase, 'intro');
+  assert.equal(fresh.timer, 3600);
+  assert.equal(fresh.hitstop, 0);
+  assert.deepEqual(fresh.wins, [0, 0]);
+  assert.deepEqual(fresh.fighters.map(({ hp, meter, state, move, comboCount }) => [hp, meter, state, move, comboCount]),
+    [[100, 0, 'idle', null, 0], [100, 0, 'idle', null, 0]]);
+});
+
+test('pause, resume and restart drop held keyboard controls before combat continues', () => {
+  const { input, key } = keyboard();
+  const flow = createApp({ audio: { play() {} }, resetInput: input.reset });
+  const step = () => flow.step(input.sample());
+  const positions = () => flow.app.match.fighters.map(({ x }) => x);
+  const advanceIntro = () => {
+    for (let count = 0; count < 120 && flow.app.match.phase === 'intro'; count++) step();
+    assert.equal(flow.app.match.phase, 'fight');
+  };
+
+  flow.startMatch();
+  advanceIntro();
+  key('keydown', 'KeyD');
+  step();
+  assert.ok(positions()[0] > 420);
+  flow.onSystemKey('Escape');
+  assert.equal(flow.app.paused, true);
+  const stopped = positions();
+  key('keydown', 'KeyA');
+  key('keydown', 'ArrowRight');
+  step();
+  assert.deepEqual(positions(), stopped);
+  const resume = flow.app.ui.options.find(({ id }) => id === 'resume').rect;
+  flow.onClick(resume.x + 1, resume.y + 1);
+  assert.equal(flow.app.paused, false);
+  key('keydown', 'KeyA', true);
+  for (let count = 0; count < 4; count++) step();
+  assert.deepEqual(positions(), stopped);
+
+  key('keyup', 'KeyA');
+  key('keydown', 'KeyA');
+  step();
+  assert.ok(positions()[0] < stopped[0]);
+  flow.onSystemKey('Escape');
+  key('keyup', 'ArrowRight');
+  key('keydown', 'ArrowRight');
+  flow.onSystemKey('KeyR');
+  advanceIntro();
+  step();
+  assert.deepEqual(positions(), [420, 860]);
+  input.dispose();
 });

@@ -573,12 +573,12 @@ function drawKestrelAirSlashArc(ctx, sx, sy, reachPx, profile) {
   ctx.arc(cx, cy, radius * 0.9, -0.25, 1.28);
   ctx.stroke();
 
-  // Secondary sharp dive-cut wind trail
+  // Secondary sharp dive-cut wind trail cleanly off the outer blade arc
   ctx.strokeStyle = profile.accent;
   ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(cx + 8, cy - 34);
-  ctx.lineTo(cx + radius * 0.82, cy + radius * 0.65);
+  ctx.moveTo(cx + 34, cy - 16);
+  ctx.lineTo(cx + radius * 0.88, cy + radius * 0.54);
   ctx.stroke();
   ctx.restore();
 }
@@ -717,7 +717,7 @@ function drawAnvilBody(ctx, p) {
 
   // 1. Heavy rear steam-cape / furnace apron
   ctx.save();
-  ctx.fillStyle = hitFlash ? '#ffe4d1' : profile.scarfShade;
+  ctx.fillStyle = hitFlash ? '#6e2816' : profile.scarfShade;
   ctx.strokeStyle = outlineColor;
   ctx.lineWidth = 3;
   ctx.beginPath();

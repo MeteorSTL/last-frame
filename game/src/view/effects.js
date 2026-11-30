@@ -15,6 +15,7 @@ import {
 export function createEffectSystem() {
   const state = {
     lastMatchFrame: -1,
+    lastRound: -1,
     sparks: [],
     bursts: [],
     rings: [],
@@ -35,6 +36,7 @@ export function createEffectSystem() {
 
   function reset() {
     state.lastMatchFrame = -1;
+    state.lastRound = -1;
     state.sparks.length = 0;
     state.bursts.length = 0;
     state.rings.length = 0;
@@ -56,10 +58,12 @@ export function createEffectSystem() {
     if (!match) return;
     const frame = typeof match.frame === 'number' ? match.frame : -1;
 
-    // Detect match restart / new round reset
-    if (frame >= 0 && frame < state.lastMatchFrame) {
+    // Detect match restart or new round reset so zero stale VFX carry across rounds/rematches
+    const round = typeof match.round === 'number' ? match.round : -1;
+    if ((frame >= 0 && frame < state.lastMatchFrame) || (state.lastRound > 0 && round > 0 && round !== state.lastRound)) {
       reset();
     }
+    state.lastRound = round;
 
     const isNewFrame = frame !== state.lastMatchFrame || frame < 0;
     if (Array.isArray(events) && events.length > 0 && isNewFrame) {
@@ -76,6 +80,17 @@ export function createEffectSystem() {
 
   function handleEvent(ev, match) {
     if (!ev || !ev.type) return;
+    if (ev.type === 'roundIntro') {
+      state.sparks.length = 0;
+      state.bursts.length = 0;
+      state.rings.length = 0;
+      state.dust.length = 0;
+      state.popups.length = 0;
+      state.parryTimer = 0;
+      state.shakeMag = 0;
+      state.flashAlpha = 0;
+      return;
+    }
     const fighters = match.fighters || [];
 
     if (ev.type === 'hit') {
